@@ -54,6 +54,7 @@ input[type=text],input[type=search],input[type=number],input[type=date],select{w
 .ryd{position:absolute;right:8px;top:24px;transform:translateY(-50%);width:30px;height:30px;border-radius:15px;border:none;background:#E3E8EE;color:#334;font-size:15px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;z-index:3}
 .ryd.hidden{display:none}
 .acwrap input{padding-right:44px}
+#addAntal{width:64px;flex:0 0 auto;text-align:center;padding:10px 6px}
 input[type=search]::-webkit-search-cancel-button{display:none}
 .acliste{position:absolute;left:0;right:0;top:100%;z-index:20;background:#fff;border:2px solid var(--ink);border-top:none;border-radius:0 0 12px 12px;box-shadow:0 8px 20px rgba(0,0,0,.12);overflow:hidden}
 .acliste.hidden{display:none}
@@ -206,6 +207,7 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
     <form class="add" id="addForm" autocomplete="off">
       <div class="row">
         <div class="grow acwrap"><input type="text" id="addInput" placeholder="Tilføj vare …" enterkeyhint="done" autocomplete="off" style="width:100%"><div id="ofte" class="acliste hidden" role="listbox"></div></div>
+        <input type="number" id="addAntal" value="1" min="1" step="1" inputmode="numeric" aria-label="Antal" title="Antal">
         <button class="btn primary" type="submit">Tilføj</button>
       </div>
       <datalist id="forslag"></datalist>
@@ -565,13 +567,17 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
   function billedeFor(v){ if(v.taget) return ""; const t=tilbudFor(v.navn).find(x=>x.egen&&x.billede); return t?t.billede:""; }
   function fAntal(f){ if((!f.enhed||f.enhed==="stk")&&f.antal===1&&/\d/.test(f.navn)) return f.navn; return tal(f.antal)+" "+flertal(f.enhed,f.antal)+" "+f.navn; }
 
-  $("addForm").onsubmit=e=>{ e.preventDefault(); const n=$("addInput").value.trim(); if(!n) return; tilfoejVare(n); $("addInput").value=""; renderOfte(); rydAdd(); };
-  function tilfoejVare(n){
+  // Antal i feltet ved siden af "Tilføj" – står altid på 1 som standard
+  function addAntal(){ const a=parseInt($("addAntal").value,10); return a>0?a:1; }
+  function nulAntal(){ $("addAntal").value=1; }
+  $("addForm").onsubmit=e=>{ e.preventDefault(); const n=$("addInput").value.trim(); if(!n) return; tilfoejVare(n,addAntal()); $("addInput").value=""; nulAntal(); renderOfte(); rydAdd(); };
+  function tilfoejVare(n,a){
+    a=a>0?Math.round(a):1;
     const findes=alle("vare").find(v=>!v.taget&&norm(v.navn)===norm(n));
-    if(findes){ findes.antal=(findes.antal||1)+1; put(findes); toast(n+" står allerede på sedlen – nu "+findes.antal+" stk."); return; }
+    if(findes){ findes.antal=(findes.antal||1)+a; put(findes); toast(n+" står allerede på sedlen – nu "+findes.antal+" stk."); return; }
     const gl=alle("vare").find(v=>v.taget&&norm(v.navn)===norm(n));
-    if(gl){ gl.taget=false; gl.antal=1; gl.oprettet=Date.now(); put(gl); return; }
-    put({id:newId("v"),kind:"vare",navn:n,taget:false,oprettet:Date.now()});
+    if(gl){ gl.taget=false; gl.antal=a; gl.oprettet=Date.now(); put(gl); return; }
+    const ny={id:newId("v"),kind:"vare",navn:n,taget:false,oprettet:Date.now()}; if(a>1) ny.antal=a; put(ny);
   }
   document.addEventListener("click",e=>{
     const el=e.target.closest("[data-tjek],[data-ret],[data-tilbud],[data-frys],[data-plus],[data-minus],[data-fret],[data-nyfrys]");
@@ -622,7 +628,7 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
     $("ofte").innerHTML=l.map(h=>'<div class="acvalg" role="option" data-ofte="'+esc(h.navn)+'"><span>'+esc(h.navn)+'</span><span class="muted">købt '+(h.n||0)+' gange</span></div>').join("");
     const vis=l.length>0&&document.activeElement===$("addInput"); $("ofte").classList.toggle("hidden",!vis); $("ofte").parentNode.classList.toggle("aaben",vis);
   }
-  document.addEventListener("click",e=>{ const b=e.target.closest("[data-ofte]"); if(!b) return; tilfoejVare(b.dataset.ofte); const i=$("addInput"); i.value=""; renderOfte(); rydAdd(); i.focus(); });
+  document.addEventListener("click",e=>{ const b=e.target.closest("[data-ofte]"); if(!b) return; tilfoejVare(b.dataset.ofte,addAntal()); nulAntal(); const i=$("addInput"); i.value=""; renderOfte(); rydAdd(); i.focus(); });
   let acValgt=-1;
   $("addInput").addEventListener("input",renderOfte);
   $("addInput").addEventListener("focus",renderOfte);
@@ -1513,7 +1519,7 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
     skalerGamleBilleder(); fletAlleFrys();
   })();
   // ---------- opdatering klar ----------
-  const APPVER="1.3.9";
+  const APPVER="1.4.0";
   $("verTekst").textContent="v"+APPVER;
   let nyVer="";
   async function tjekOpdatering(){
