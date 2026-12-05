@@ -466,9 +466,14 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
     }
     matchCache.set(key,res); return res;
   }
+  // Fryservarer brugeren har sagt "ikke den" til ved en vare på sedlen (fx "Oste" ≠ "Leverpostej bages"). Deles mellem alle enheder.
+  function frysUdelukFor(navn){ const r=get("udeluk"); return new Set((r&&r.frys&&r.frys[norm(navn)])||[]); }
+  function frysUdeluk(navn,fnavn){ const r=get("udeluk")||{id:"udeluk",kind:"udeluk",ord:{}}; r.frys=r.frys||{};
+    const k=norm(navn); const l=new Set(r.frys[k]||[]); l.add(norm(fnavn)); r.frys[k]=[...l]; put(r); }
   function frysFor(navn){
     const tokens=ord(navn); if(!tokens.length) return [];
-    return alle("frys").filter(f=>(f.antal||0)>0&&passer(tokens,f.navn));
+    const ud=frysUdelukFor(navn);
+    return alle("frys").filter(f=>(f.antal||0)>0&&!ud.has(norm(f.navn))&&passer(tokens,f.navn));
   }
   const dato=s=>{ if(!s) return null; const d=new Date(s.replace(/\+0000$/,"Z")); return isNaN(d)?null:d; };
   const dagNavn=d=>d.toLocaleDateString("da-DK",{timeZone:TZ,weekday:"short",day:"numeric",month:"numeric"});
@@ -840,10 +845,16 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
   }
   function visFrysFor(vid){
     const v=get(vid); if(!v) return; const fr=frysFor(v.navn);
-    aabenArk('<h2>I fryseren</h2><p class="muted">Matcher “'+esc(v.navn)+'”</p><div class="card">'+fr.map(f=>{ const s=get(f.skuffe);
-      return '<div class="fvare"><div class="navn">'+esc(f.navn)+'<div class="muted">'+esc(s?s.navn:"")+'</div></div><div class="antal">'+esc(tal(f.antal))+" "+esc(flertal(f.enhed,f.antal))+'</div></div>'; }).join("")+'</div>'+
+    const skjult=frysUdelukFor(v.navn).size;
+    aabenArk('<h2>I fryseren</h2><p class="muted">Matcher “'+esc(v.navn)+'”. Tryk „Ikke den“, hvis det ikke er det, du mener.</p>'+
+      (fr.length?'<div class="card">'+fr.map(f=>{ const s=get(f.skuffe);
+      return '<div class="fvare"><div class="navn">'+esc(f.navn)+'<div class="muted">'+esc(s?s.navn:"")+'</div><button class="btn small" style="margin-top:6px" data-frysikke="'+esc(f.navn)+'">Ikke den</button></div><div class="antal">'+esc(tal(f.antal))+" "+esc(flertal(f.enhed,f.antal))+'</div></div>'; }).join("")+'</div>':'<p class="muted">Intet i fryseren matcher længere.</p>')+
+      (skjult?'<div class="knapper"><button class="btn small" id="frysNulstil">Vis skjulte fryservarer igen ('+skjult+')</button></div>':"")+
       '<div class="knapper"><button class="btn danger" id="fjernV">Fjern fra sedlen</button><button class="btn" id="lukA">Luk</button></div>');
-    $("lukA").onclick=lukArk; $("fjernV").onclick=()=>{ husk(v.navn); del(v.id); lukArk(); toast(v.navn+" fjernet",()=>put(v)); };
+    $("lukA").onclick=lukArk;
+    document.querySelectorAll("[data-frysikke]").forEach(b=>b.onclick=()=>{ frysUdeluk(v.navn,b.dataset.frysikke); toast("Viser ikke "+b.dataset.frysikke+" ved "+v.navn);
+      if(frysFor(v.navn).length) visFrysFor(vid); else lukArk(); });
+    const fn=$("frysNulstil"); if(fn) fn.onclick=()=>{ const r=get("udeluk"); if(r&&r.frys){ delete r.frys[norm(v.navn)]; put(r); } visFrysFor(vid); }; $("fjernV").onclick=()=>{ husk(v.navn); del(v.id); lukArk(); toast(v.navn+" fjernet",()=>put(v)); };
   }
   function retVare(id){
     const v=get(id); if(!v) return;
@@ -1519,7 +1530,7 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
     skalerGamleBilleder(); fletAlleFrys();
   })();
   // ---------- opdatering klar ----------
-  const APPVER="1.4.1";
+  const APPVER="1.4.2";
   $("verTekst").textContent="v"+APPVER;
   let nyVer="";
   async function tjekOpdatering(){
