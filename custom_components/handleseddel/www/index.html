@@ -92,6 +92,14 @@ input[type=search]::-webkit-search-cancel-button{display:none}
 .egen{font-size:11px;font-weight:700;background:#FFF1C2;color:#6B5200;border-radius:8px;padding:2px 7px;margin-left:6px;text-transform:none;letter-spacing:0}
 .sekhead{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .tom{padding:20px 4px;text-align:center;color:var(--muted)}
+#nytPop{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:20px}
+#nytPop.hidden{display:none}
+#nytBoks{background:var(--card);border-radius:18px;padding:18px;width:100%;max-width:420px;box-shadow:0 10px 40px rgba(0,0,0,.3);display:flex;flex-direction:column;max-height:80vh}
+#nytBoks h2{font-size:18px;margin:0 0 2px}
+#nytBoks .btn{width:100%;margin-top:14px}
+#nytListe{margin-top:10px;max-height:55vh;border:1px solid var(--soft);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:var(--card);border-radius:10px}
+#nytListe .nyvare{display:flex;justify-content:space-between;gap:8px;padding:9px 12px;border-bottom:1px solid var(--soft)}
+#nytListe .nyvare:last-child{border-bottom:none}
 
 /* Fryser */
 .skuffe h2{display:flex;align-items:center;gap:8px}
@@ -201,6 +209,8 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
     <div class="menuboks"><button class="iconbtn" id="indstBtn" aria-label="Indstillinger">⚙︎</button><div class="ver" id="verTekst"></div></div>
   </header>
   <div id="syncBar" class="busy hidden"></div>
+
+  <div id="nytPop" class="hidden" role="dialog" aria-modal="true" aria-labelledby="nytTitel"><div id="nytBoks"><h2 id="nytTitel">Tilføjet siden sidst</h2><p class="muted" style="margin:0">Skrevet på sedlen, siden du sidst kiggede.</p><div id="nytListe"></div><button class="btn primary" id="nytSet">OK</button></div></div>
 
   <!-- SEDDEL -->
   <section id="v-seddel">
@@ -484,6 +494,14 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
   }
 
   // ---------- visning ----------
+  // Hver enhed har sit eget id, så "Tilføjet siden sidst" kun viser det, andre har skrevet
+  var ENHED=""; try{ ENHED=localStorage.getItem("hs_enhed")||""; if(!ENHED){ ENHED=newId("e"); localStorage.setItem("hs_enhed",ENHED); } }catch(e){ ENHED="e-ukendt"; }
+  // Sidst appen var åben her. Første gang: nu (så der ikke vises en gammel bunke)
+  var SIDST=Date.now(); try{ const g=+localStorage.getItem("hs_sidst"); if(g) SIDST=g; else localStorage.setItem("hs_sidst",String(SIDST)); }catch(e){}
+  function gemSidst(){ try{ localStorage.setItem("hs_sidst",String(Date.now())); }catch(e){} }
+  document.addEventListener("visibilitychange",()=>{ if(document.hidden) gemSidst(); else { try{ SIDST=+localStorage.getItem("hs_sidst")||SIDST; }catch(e){} render(); } });
+  window.addEventListener("pagehide",gemSidst);
+  $("nytSet").onclick=()=>{ SIDST=Date.now(); gemSidst(); $("nytPop").classList.add("hidden"); };
   let fane=localStorage.getItem("hs_fane")||"seddel";
   function visFane(f){ fane=f; try{ localStorage.setItem("hs_fane",f); }catch(e){}
     $("v-seddel").classList.toggle("hidden",f!=="seddel"); $("v-fryser").classList.toggle("hidden",f!=="fryser");
@@ -521,6 +539,11 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
     { const n=mineTilbud().length; $("mineBtn").textContent="★ Mine tilbud"+(n?" ("+n+")":""); }
     const varer=alle("vare");
     const mangler=varer.filter(v=>!v.taget).sort((a,b)=>(a.oprettet||0)-(b.oprettet||0));
+    // "Tilføjet siden sidst": det andre har skrevet på sedlen, siden appen sidst var åben her – forsvinder når varen slettes eller købes
+    const nye=mangler.filter(v=>(v.oprettet||0)>SIDST&&v.enhed!==ENHED);
+    const pop=$("nytPop"); if(!nye.length||document.body.classList.contains("skaerm")){ pop.classList.add("hidden"); } else { pop.classList.remove("hidden");
+    $("nytTitel").textContent="Tilføjet siden sidst ("+nye.length+")";
+    $("nytListe").innerHTML=nye.map(v=>'<div class="nyvare"><span>'+esc(v.navn)+'</span>'+((v.antal||1)>1?'<span class="muted">'+v.antal+' stk.</span>':'')+'</div>').join(""); }
     const taget=varer.filter(v=>v.taget).sort((a,b)=>(b.tagetTid||0)-(a.tagetTid||0));
     let html="", sidst=null;
     mangler.map(v=>({v,g:gruppeFor(v.navn)})).sort((a,b)=>grIdx(a.g)-grIdx(b.g)).forEach(({v,g})=>{
@@ -581,8 +604,8 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
     const findes=alle("vare").find(v=>!v.taget&&norm(v.navn)===norm(n));
     if(findes){ findes.antal=(findes.antal||1)+a; put(findes); toast(n+" står allerede på sedlen – nu "+findes.antal+" stk."); return; }
     const gl=alle("vare").find(v=>v.taget&&norm(v.navn)===norm(n));
-    if(gl){ gl.taget=false; gl.antal=a; gl.oprettet=Date.now(); put(gl); return; }
-    const ny={id:newId("v"),kind:"vare",navn:n,taget:false,oprettet:Date.now()}; if(a>1) ny.antal=a; put(ny);
+    if(gl){ gl.taget=false; gl.antal=a; gl.oprettet=Date.now(); gl.enhed=ENHED; put(gl); return; }
+    const ny={id:newId("v"),kind:"vare",navn:n,taget:false,oprettet:Date.now(),enhed:ENHED}; if(a>1) ny.antal=a; put(ny);
   }
   document.addEventListener("click",e=>{
     const el=e.target.closest("[data-tjek],[data-ret],[data-tilbud],[data-frys],[data-plus],[data-minus],[data-fret],[data-nyfrys]");
@@ -1530,7 +1553,7 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
     skalerGamleBilleder(); fletAlleFrys();
   })();
   // ---------- opdatering klar ----------
-  const APPVER="1.4.2";
+  const APPVER="1.5.0";
   $("verTekst").textContent="v"+APPVER;
   let nyVer="";
   async function tjekOpdatering(){
