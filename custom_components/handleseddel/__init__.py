@@ -18,6 +18,7 @@ from homeassistant.components.http import HomeAssistantView, StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.util import dt as dt_util
 
 from .const import (
     APP_URL,
@@ -66,7 +67,7 @@ class Store:
         tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
         os.replace(tmp, self.fil)
 
-    def sync(self, indkomne: list, kun_nye: bool = False, admin: bool = True) -> dict[str, dict]:
+    def sync(self, indkomne: list, kun_nye: bool = False, admin: bool = True, navn: str = "") -> dict[str, dict]:
         """Flet poster ind og returnér alle poster. kun_nye: tilføj kun poster, der ikke findes.
 
         admin=False: "Mine tilbud" (kind mittilbud) kan ses af alle, men kun rettes af administratorer.
@@ -89,6 +90,10 @@ class Store:
                 if kun_nye and cur is not None:
                     continue
                 if cur is None or upd > cur.get("updated", 0):
+                    # Hvem skrev varen på? Sættes ud fra den Home Assistant-bruger, der sendte den.
+                    if navn and r.get("kind") == "vare" and not r.get("taget") and not r.get("af") and not r.get("deleted"):
+                        if cur is None or cur.get("taget") or cur.get("deleted"):
+                            r = dict(r, af=navn)
                     data[rid] = r
                     aendret = True
             if aendret:
@@ -256,6 +261,30 @@ class HusstandView(HomeAssistantView):
         return await self._svar(d)
 
 
+SENSOR_ID = "sensor.handleseddel"
+
+
+def opdater_sensor(hass: HomeAssistant, data: dict) -> None:
+    """Vis sedlen i Home Assistant: antal varer + hvem der skrev hvad og hvornår."""
+    varer = [r for r in data.values() if isinstance(r, dict) and r.get("kind") == "vare"
+             and not r.get("deleted") and not r.get("taget")]
+    varer.sort(key=lambda r: r.get("oprettet") or 0)
+
+    def tid(ms):
+        try:
+            return dt_util.as_local(dt_util.utc_from_timestamp(ms / 1000)).isoformat(timespec="minutes")
+        except (TypeError, ValueError, OverflowError):
+            return None
+
+    hass.states.async_set(SENSOR_ID, len(varer), {
+        "friendly_name": "Handleseddel",
+        "icon": "mdi:cart-outline",
+        "unit_of_measurement": "varer",
+        "varer": [{"navn": r.get("navn", ""), "antal": r.get("antal", 1), "af": r.get("af", ""),
+                   "tilfoejet": tid(r.get("oprettet"))} for r in varer],
+    })
+
+
 class SyncView(HomeAssistantView):
     """GET: alle poster. POST {"poster":[...]}: flet ind og få alle poster tilbage."""
 
@@ -272,6 +301,8 @@ class SyncView(HomeAssistantView):
         if store is None:
             return self.json({"message": "Ingen adgang", "husstand": INGEN}, 403)
         data = await self.hass.async_add_executor_job(store.sync, [])
+        if hid == STANDARD_HUSSTAND:
+            opdater_sensor(self.hass, data)
         return self.json({"poster": list(data.values()), "husstand": hid})
 
     async def post(self, request: web.Request) -> web.Response:
@@ -293,7 +324,10 @@ class SyncView(HomeAssistantView):
         # Har enheden data fra en anden husstand (fx efter skift af bruger), må de ikke blandes ind.
         if isinstance(obj.get("husstand"), str) and obj["husstand"] and obj["husstand"] != hid:
             return self.json({"husstand": hid, "skift": True}, 409)
-        data = await self.hass.async_add_executor_job(lambda: store.sync(poster, admin=admin))
+        navn = getattr(user, "name", "") or ""
+        data = await self.hass.async_add_executor_job(lambda: store.sync(poster, admin=admin, navn=navn))
+        if hid == STANDARD_HUSSTAND:
+            opdater_sensor(self.hass, data)
         return self.json({"poster": list(data.values()), "husstand": hid})
 
 
@@ -707,6 +741,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                      HusstandView(hass, hus), AppRedirectView()):
             hass.http.register_view(view)
         data["http_registered"] = True
+
+    opdater_sensor(hass, await hass.async_add_executor_job(store.sync, []))
 
     frontend.async_register_built_in_panel(
         hass,

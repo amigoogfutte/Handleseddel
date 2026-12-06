@@ -200,6 +200,7 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
 .scanramme::after{content:"";position:absolute;left:12%;right:12%;top:42%;height:16%;border:3px solid rgba(255,255,255,.85);border-radius:10px;pointer-events:none}
 .vareinfo{display:flex;gap:12px;align-items:center}
 .vareinfo img{width:72px;height:72px;object-fit:contain;background:#fff;border-radius:10px;flex:0 0 auto}
+  .vare .hvem{font-size:12px;color:var(--muted,#888);margin-top:1px}
 </style>
 </head>
 <body>
@@ -288,11 +289,12 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
   const BUTIKKER={rema:"Rema 1000",netto:"Netto",brugsen:"Brugsen"};
   // Kun administratorer må oprette/rette "Mine tilbud" – alle kan se dem
   let ADMIN=localStorage.getItem("hs_admin")!=="0";
+  let MITNAVN=localStorage.getItem("hs_navn")||"";
   // ---------- husstande: hver husstand har sin egen seddel og fryser ----------
   let HUSSTAND=localStorage.getItem("hs_husstand")||"", HUSNAVN=localStorage.getItem("hs_husnavn")||"";
   function saetHusstand(id,navn){ HUSSTAND=id; if(navn) HUSNAVN=navn; try{ localStorage.setItem("hs_husstand",id); if(navn) localStorage.setItem("hs_husnavn",navn); }catch(e){} }
   function rydLokalt(){ db={records:{},dirty:[]}; persist(); try{ localStorage.removeItem("hs_importeret"); }catch(e){} }
-  async function hentMig(){ if(!HA) return; try{ const j=await api("mig"); ADMIN=!!j.admin; try{ localStorage.setItem("hs_admin",ADMIN?"1":"0"); }catch(e){}
+  async function hentMig(){ if(!HA) return; try{ const j=await api("mig"); ADMIN=!!j.admin; if(j.navn){ MITNAVN=j.navn; try{ localStorage.setItem("hs_navn",j.navn); }catch(e){} } try{ localStorage.setItem("hs_admin",ADMIN?"1":"0"); }catch(e){}
       if(j.husstand==="ingen"){ if(HUSSTAND!=="ingen"){ saetHusstand("ingen","Ingen"); rydLokalt(); } syncState.status="ingen"; render(); return; }
       if(j.husstand){ const skift=(HUSSTAND&&j.husstand!==HUSSTAND)||(!HUSSTAND&&j.husstand!=="hjem"&&Object.keys(db.records).length>0); saetHusstand(j.husstand,j.husstandNavn); if(skift){ rydLokalt(); sync(); } }
       render(); }catch(e){} }
@@ -307,7 +309,7 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
   try{ const o=JSON.parse(localStorage.getItem(DATAKEY)||"null"); if(o&&o.records) db={records:o.records,dirty:Array.isArray(o.dirty)?o.dirty:[]}; }catch(e){}
   function persist(){ try{ localStorage.setItem(DATAKEY,JSON.stringify(db)); }catch(e){ toast("Telefonen kunne ikke gemme"); } }
   const alle=kind=>Object.values(db.records).filter(r=>r&&!r.deleted&&r.kind===kind);
-  function put(r){ const prev=db.records[r.id]; r.updated=Math.max(Date.now(),prev?(prev.updated||0)+1:0); db.records[r.id]=r; if(!db.dirty.includes(r.id)) db.dirty.push(r.id); persist(); render(); planSync(800); }
+  function put(r){ const prev=db.records[r.id]; r.updated=Math.max(Date.now(),prev?(prev.updated||0)+1:0); db.records[r.id]=r; if(!db.dirty.includes(r.id)) db.dirty.push(r.id); persist(); render(); planSync(0); }
   function del(id){ const prev=db.records[id]; if(!prev) return;
     // Fryservarer gemmes med navn og antal, så de kan lægges tilbage, hvis det var en fejl.
     if(prev.kind==="frys") put(Object.assign({},prev,{deleted:true,slettet:Date.now()}));
@@ -350,8 +352,9 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
     if(expected&&q.get("state")!==expected){ toast("Login mislykkedes – prøv igen"); return; }
     try{ authSet(await tokenRequest({grant_type:"authorization_code",code,client_id:CLIENT_ID})); toast("Logget ind"); }catch(e){ toast("Login mislykkedes – prøv igen"); }
   }
+  let sidsteToken="";
   async function api(path,opts={},retried){
-    const t=await getToken(retried);
+    const t=await getToken(retried); if(t) sidsteToken=t;
     if(!t){ const e=new Error("login"); e.login=true; throw e; }
     const r=await fetch(path.startsWith("/")?path:"/api/handleseddel/"+path,Object.assign({},opts,{headers:Object.assign({},opts.headers||{},{Authorization:"Bearer "+t})}));
     try{ saetServerTid(r.headers.get("Date")); }catch(e){}
@@ -397,16 +400,28 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
       syncState.status=e.login?"login":(navigator.onLine===false||e instanceof TypeError?"offline":"error");
     }finally{
       syncing=false; render();
-      if(igen){ igen=false; planSync(300); }
+      if(igen){ igen=false; planSync(0); }
     }
   }
   function flet(liste){
     if(!Array.isArray(liste)) return;
     for(const r of liste){ if(!r||!r.id) continue; const cur=db.records[r.id];
-      if(!cur||(r.updated||0)>(cur.updated||0)||(!ADMIN&&(r.kind==="mittilbud"||(cur&&cur.kind==="mittilbud")))) db.records[r.id]=r; }
+      if(!cur||(r.updated||0)>(cur.updated||0)||((r.updated||0)===(cur.updated||0)&&r.af&&!cur.af)||(!ADMIN&&(r.kind==="mittilbud"||(cur&&cur.kind==="mittilbud")))) db.records[r.id]=r; }
     if(!ADMIN){ const ids=new Set(liste.map(r=>r&&r.id)); for(const id of Object.keys(db.records)) if(db.records[id]&&db.records[id].kind==="mittilbud"&&!ids.has(id)) delete db.records[id]; }
   }
   function planSync(ms){ clearTimeout(syncTimer); syncTimer=setTimeout(sync,ms); }
+  // Når appen lukkes/swipes væk: send det, der ikke er nået ud endnu, med det samme.
+  // keepalive gør, at telefonen sender det færdigt, selv om appen lukkes. Det gemte på telefonen
+  // ligger der stadig og sendes igen næste gang (det skader ikke at sende det samme to gange).
+  function sendNu(){
+    if(!HA||!db.dirty.length) return;
+    const poster=db.dirty.map(id=>db.records[id]).filter(Boolean);
+    const body=JSON.stringify({poster,husstand:HUSSTAND||undefined});
+    if(!sidsteToken||body.length>60000){ sync(); return; }
+    try{ fetch("/api/handleseddel/sync",{method:"POST",keepalive:true,headers:{"Content-Type":"application/json",Authorization:"Bearer "+sidsteToken},body}).catch(()=>{}); }catch(e){}
+  }
+  document.addEventListener("visibilitychange",()=>{ if(document.hidden) sendNu(); });
+  window.addEventListener("pagehide",sendNu);
   $("syncBar").onclick=()=>{ if(syncState.status==="login") startLogin(); else sync(); };
   document.addEventListener("visibilitychange",()=>{ if(!document.hidden){ sync(); hentTilbud(); } });
   window.addEventListener("online",()=>sync());
@@ -543,7 +558,7 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
     const nye=mangler.filter(v=>(v.oprettet||0)>SIDST&&v.enhed!==ENHED);
     const pop=$("nytPop"); if(!nye.length||document.body.classList.contains("skaerm")){ pop.classList.add("hidden"); } else { pop.classList.remove("hidden");
     $("nytTitel").textContent="Tilføjet siden sidst ("+nye.length+")";
-    $("nytListe").innerHTML=nye.map(v=>'<div class="nyvare"><span>'+esc(v.navn)+'</span>'+((v.antal||1)>1?'<span class="muted">'+v.antal+' stk.</span>':'')+'</div>').join(""); }
+    $("nytListe").innerHTML=nye.map(v=>'<div class="nyvare"><span>'+esc(v.navn)+'</span>'+((v.antal||1)>1?'<span class="muted">'+v.antal+' stk.</span>':'')+(v.af?'<span class="muted">'+esc(v.af)+'</span>':'')+'</div>').join(""); }
     const taget=varer.filter(v=>v.taget).sort((a,b)=>(b.tagetTid||0)-(a.tagetTid||0));
     let html="", sidst=null;
     mangler.map(v=>({v,g:gruppeFor(v.navn)})).sort((a,b)=>grIdx(a.g)-grIdx(b.g)).forEach(({v,g})=>{
@@ -565,6 +580,16 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
     const b=indst().butikker||{}; const valgte=Object.keys(BUTIKKER).filter(k=>b[k]!==false).map(k=>BUTIKKER[k]);
     $("tilbudInfo").textContent=HA?(tilbudHentet?"Tilbud fra "+valgte.join(", ")+" · hentet "+new Date(tilbudHentet).toLocaleString("da-DK",{timeZone:TZ,weekday:"short",hour:"2-digit",minute:"2-digit"}):"Henter tilbud …"):"";
   }
+  // "Rikke · i dag 14:32"
+  function hvemTekst(v){
+    if(!v.af&&!v.oprettet) return "";
+    let t="";
+    if(v.oprettet){ const d=new Date(v.oprettet), nu=new Date();
+      const dag=x=>x.toLocaleDateString("da-DK",{timeZone:TZ}); const kl=d.toLocaleTimeString("da-DK",{timeZone:TZ,hour:"2-digit",minute:"2-digit"});
+      const ig=new Date(nu.getTime()-864e5);
+      t=dag(d)===dag(nu)?"i dag "+kl:dag(d)===dag(ig)?"i går "+kl:d.toLocaleDateString("da-DK",{timeZone:TZ,weekday:"short",day:"numeric",month:"numeric"}); }
+    return [v.af||"",t].filter(Boolean).join(" · ");
+  }
   function vareHtml(v){
     let info="";
     if(!v.taget){
@@ -576,7 +601,7 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
         info+='<span class="pille b-'+(BUTIKKER[t.butik]?t.butik:"anden")+'" data-tilbud="'+esc(v.id)+'">'+(t.egen?"★ ":"")+esc(butikNavn(t))+" "+esc(kr(t.pris))+'</span>'; }
     }
     return '<div class="vare'+(v.taget?" taget":"")+'"><button class="tjek" data-tjek="'+esc(v.id)+'" aria-label="Afkryds">'+(v.taget?"✓":"")+'</button>'+
-      '<div class="indhold"><div class="navn" data-ret="'+esc(v.id)+'">'+esc(v.navn)+'</div>'+(info?'<div class="info">'+info+'</div>':"")+'</div>'+
+      '<div class="indhold"><div class="navn" data-ret="'+esc(v.id)+'">'+esc(v.navn)+'</div>'+(!v.taget&&hvemTekst(v)?'<div class="hvem">'+esc(hvemTekst(v))+'</div>':'')+(info?'<div class="info">'+info+'</div>':"")+'</div>'+
       (billedeFor(v)?'<img class="vthumb" data-tilbud="'+esc(v.id)+'" src="'+esc(billedeFor(v))+'" alt="">':'')+
       (v.taget?(v.antal>1?'<span class="vantal-tekst">'+v.antal+' stk.</span>':''):'<div class="vantal"><button class="vrund" data-vminus="'+esc(v.id)+'" aria-label="Færre"'+((v.antal||1)<=1?' disabled':'')+'>−</button><span>'+(v.antal||1)+'</span><button class="vrund" data-vplus="'+esc(v.id)+'" aria-label="Flere">+</button></div>')+'</div>';
   }
@@ -598,14 +623,18 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
   // Antal i feltet ved siden af "Tilføj" – står altid på 1 som standard
   function addAntal(){ const a=parseInt($("addAntal").value,10); return a>0?a:1; }
   function nulAntal(){ $("addAntal").value=1; }
-  $("addForm").onsubmit=e=>{ e.preventDefault(); const n=$("addInput").value.trim(); if(!n) return; tilfoejVare(n,addAntal()); $("addInput").value=""; nulAntal(); renderOfte(); rydAdd(); };
+  // Det man er ved at skrive gemmes med det samme, så det ikke forsvinder, hvis appen lukkes
+  try{ const k=localStorage.getItem("hs_kladde"); if(k) $("addInput").value=k; }catch(e){}
+  $("addInput").addEventListener("input",()=>{ try{ const v=$("addInput").value; v?localStorage.setItem("hs_kladde",v):localStorage.removeItem("hs_kladde"); }catch(e){} });
+  function rydKladde(){ try{ localStorage.removeItem("hs_kladde"); }catch(e){} }
+  $("addForm").onsubmit=e=>{ e.preventDefault(); const n=$("addInput").value.trim(); if(!n) return; tilfoejVare(n,addAntal()); $("addInput").value=""; rydKladde(); nulAntal(); renderOfte(); rydAdd(); };
   function tilfoejVare(n,a){
     a=a>0?Math.round(a):1;
     const findes=alle("vare").find(v=>!v.taget&&norm(v.navn)===norm(n));
     if(findes){ findes.antal=(findes.antal||1)+a; put(findes); toast(n+" står allerede på sedlen – nu "+findes.antal+" stk."); return; }
     const gl=alle("vare").find(v=>v.taget&&norm(v.navn)===norm(n));
-    if(gl){ gl.taget=false; gl.antal=a; gl.oprettet=Date.now(); gl.enhed=ENHED; put(gl); return; }
-    const ny={id:newId("v"),kind:"vare",navn:n,taget:false,oprettet:Date.now(),enhed:ENHED}; if(a>1) ny.antal=a; put(ny);
+    if(gl){ gl.taget=false; gl.antal=a; gl.oprettet=Date.now(); gl.enhed=ENHED; if(MITNAVN) gl.af=MITNAVN; else delete gl.af; put(gl); return; }
+    const ny={id:newId("v"),kind:"vare",navn:n,taget:false,oprettet:Date.now(),enhed:ENHED}; if(MITNAVN) ny.af=MITNAVN; if(a>1) ny.antal=a; put(ny);
   }
   document.addEventListener("click",e=>{
     const el=e.target.closest("[data-tjek],[data-ret],[data-tilbud],[data-frys],[data-plus],[data-minus],[data-fret],[data-nyfrys]");
@@ -1553,7 +1582,7 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
     skalerGamleBilleder(); fletAlleFrys();
   })();
   // ---------- opdatering klar ----------
-  const APPVER="1.5.0";
+  const APPVER="1.6.0";
   $("verTekst").textContent="v"+APPVER;
   let nyVer="";
   async function tjekOpdatering(){
