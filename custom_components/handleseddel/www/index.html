@@ -851,12 +851,14 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
   function aendr(id,d){
     const f=get(id); if(!f) return;
     if(!f.lagtInd&&f.updated) f.lagtInd=f.updated; // bevar alderen på varer uden dato
-    const ny=Math.round(((f.antal||0)+d*trin(f.enhed))*100)/100;
+    // Varer, der vejes (g/kg), er ét stykke: − tager hele stykket ud
+    const helt=d<0&&vejes(f.enhed);
+    const ny=helt?0:Math.round(((f.antal||0)+d*trin(f.enhed))*100)/100;
     if(ny<=0){
       const gammel=Object.assign({},f); del(id);
       if(tjekLager(f.navn)) return;
       const paaSeddel=alle("vare").some(v=>!v.taget&&norm(v.navn)===norm(f.navn));
-      toast(f.navn+" er brugt op", paaSeddel?null:()=>{ tilfoejVare(f.navn); toast(f.navn+" sat på sedlen"); }, paaSeddel?null:"Sæt på sedlen", ()=>put(gammel));
+      toast(helt?f.navn+" ("+tal(f.antal)+" "+flertal(f.enhed,f.antal)+") taget ud":f.navn+" er brugt op", paaSeddel?null:()=>{ tilfoejVare(f.navn); toast(f.navn+" sat på sedlen"); }, paaSeddel?null:"Sæt på sedlen", ()=>put(gammel));
       return;
     }
     f.antal=ny; if(d>0){ f.lagtInd=Date.now(); delete f.udloeb; } put(f); if(d<0) tjekLager(f.navn);
@@ -1597,7 +1599,7 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
     }
   }
   // ---------- opdatering klar ----------
-  const APPVER="1.6.2";
+  const APPVER="1.6.3";
   $("verTekst").textContent="v"+APPVER;
   let nyVer="";
   async function tjekOpdatering(){
