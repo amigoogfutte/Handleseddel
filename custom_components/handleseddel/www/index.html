@@ -130,6 +130,10 @@ body.skaerm .fvare .fbill{width:56px;height:56px}
 .fvare .antal{min-width:58px;text-align:center;font-weight:700;font-size:15px}
 .rund{width:42px;height:42px;border-radius:21px;border:1px solid var(--line);background:#fff;font-size:22px;font-weight:600;cursor:pointer;flex:0 0 auto;display:flex;align-items:center;justify-content:center}
 .rund.plus{background:var(--frost);border-color:#C7DEEA;color:var(--frost-ink)}
+/* Knapperne til højre står i en fast bredde, så mængderne står på linje – også når der er en Fjern-knap */
+.hslot{width:72px;flex:0 0 auto;display:flex;justify-content:flex-end}
+.vslot{width:42px;height:42px;flex:0 0 auto}
+.fjern{height:42px;padding:0 14px;border-radius:21px;border:1px solid rgba(179,38,30,.45);background:#fff;color:#B3261E;font-size:15px;font-weight:600;cursor:pointer;white-space:nowrap}
 .nyfrys{display:flex;gap:8px;margin-top:8px}
 .nyfrys{flex-wrap:wrap}
 .nyfrys input[name=navn]{flex:1 1 100%}
@@ -179,6 +183,10 @@ body.skaerm .fvare{padding:10px 0}
 body.skaerm .fvare .navn{font-size:19px}
 body.skaerm .fvare .antal{font-size:18px;min-width:72px}
 body.skaerm .rund{width:58px;height:58px;border-radius:29px;font-size:28px}
+body.skaerm .hslot{width:80px}
+body.skaerm .vslot{width:58px;height:58px}
+body.skaerm .fjern{height:58px;border-radius:29px;font-size:17px;padding:0 12px}
+body.skaerm .fvare .navn{overflow-wrap:break-word;hyphens:auto}
 body.skaerm .skuffe h2{font-size:21px}
 body.skaerm #toast{bottom:calc(24px + env(safe-area-inset-bottom));font-size:18px;padding:16px 18px}
 body.skaerm #toast button{font-size:18px}
@@ -777,10 +785,12 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
       html+='<div class="card skuffe"><div class="sekhead"><h2>'+esc(s.navn)+'</h2><span class="muted">'+items.length+(items.length===1?' vare':' varer')+'</span></div>';
       const kodeBill={}; alle("kode").forEach(k=>{ if(k.billede){ kodeBill[k.id.slice(2)]=k.billede; if(k.navn) kodeBill["n:"+norm(k.navn)]=k.billede; } });
       const rk=items.map(f=>{ const g=erGammel(f); const bi=egetBillede(f.navn)||(f.kode&&kodeBill[f.kode])||kodeBill["n:"+norm(f.navn)]||"";
-        return '<div class="fvare'+(g?' gammel':'')+'"><button class="rund" data-minus="'+esc(f.id)+'" aria-label="Tag én ud">−</button>'+
+        // Varer i g/kg er ét stykke: ingen −/+, men en Fjern-knap. Tom plads til venstre, så navnene står på linje.
+        const v=vejes(f.enhed);
+        return '<div class="fvare'+(g?' gammel':'')+'">'+(v?'<span class="vslot"></span>':'<button class="rund" data-minus="'+esc(f.id)+'" aria-label="Tag én ud">−</button>')+
         (bi?'<img class="fbill" data-fbill="1" src="'+esc(bi)+'" alt="" loading="lazy" onerror="this.remove()">':'')+
         '<div class="navn" data-fret="'+esc(f.id)+'">'+esc(f.navn)+(g?'<div class="gtekst">Gammel · bedst før '+esc(datoKort(udloeb(f)))+'</div>':'')+'</div>'+(g?'<button class="udsaet" data-udsaet="'+esc(f.id)+'">Udsæt 1 måned</button>':'')+'<div class="antal">'+esc(tal(f.antal))+" "+esc(flertal(f.enhed,f.antal))+'</div>'+
-        '<button class="rund plus" data-plus="'+esc(f.id)+'" aria-label="Læg én i">+</button></div>'; }).join("");
+        '<div class="hslot">'+(v?'<button class="fjern" data-minus="'+esc(f.id)+'" aria-label="Fjern '+esc(f.navn)+'">Fjern</button>':'<button class="rund plus" data-plus="'+esc(f.id)+'" aria-label="Læg én i">+</button>')+'</div></div>'; }).join("");
       // Fryser-skærm: hver kurv er et hjul, man ruller rundt med en finger (som en enarmet tyveknægt)
       if(document.body.classList.contains("skaerm")) html+='<div class="hjul" data-hjul="'+esc(s.id)+'" data-n="'+items.length+'">'+(items.length>3?(rk+OMGANG).repeat(3):rk)+'</div>';
       else html+=rk;
@@ -1599,7 +1609,7 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
     }
   }
   // ---------- opdatering klar ----------
-  const APPVER="1.6.3";
+  const APPVER="1.6.4";
   $("verTekst").textContent="v"+APPVER;
   let nyVer="";
   async function tjekOpdatering(){
