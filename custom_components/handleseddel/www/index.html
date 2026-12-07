@@ -610,6 +610,8 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
     const v=get(b.dataset.vplus||b.dataset.vminus); if(!v) return; const n=(v.antal||1)+(b.dataset.vplus?1:-1); if(n<1) return; v.antal=n; put(v); },true);
   const ENHEDER=["stk","pose","pakke","bakke","boks","æske","portion","kg","g","liter","dl","rulle","glas"];
   function flertal(e,n){ e=e||"stk"; if(e==="stk") return "stk."; if(n===1) return e; return ({pose:"poser",pakke:"pakker",bakke:"bakker",boks:"bokse","æske":"æsker",portion:"portioner",rulle:"ruller"})[e]||e; }
+  // Varer vejet i g/kg er hver sit stykke (fx to flæskestege) – de lægges aldrig sammen til ét
+  const vejes=e=>e==="g"||e==="kg";
   function trin(e){ return e==="g"?100:(e==="kg"||e==="liter")?0.5:1; }
   const enhedValg=v=>ENHEDER.map(e=>'<option value="'+e+'"'+(e===(v||"stk")?" selected":"")+'>'+flertal(e,2)+'</option>').join("");
   // Står varen allerede på sedlen (fx "Kaffe" når tilbuddet hedder "Gevalia Mellemristet kaffe 400 g")?
@@ -817,7 +819,7 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
     const sk=f.dataset.skuffe;
     const enhed=f.enhed.value||"stk";
     laer("frys",navn,{enhed,antal,skuffe:sk});
-    const findes=alle("frys").find(x=>x.skuffe===sk&&norm(x.navn)===norm(navn)&&(x.enhed||"stk")===enhed);
+    const findes=!vejes(enhed)&&alle("frys").find(x=>x.skuffe===sk&&norm(x.navn)===norm(navn)&&(x.enhed||"stk")===enhed);
     aabenNy=null; f.remove();
     if(findes){ findes.antal=(findes.antal||0)+antal; findes.lagtInd=Date.now(); delete findes.udloeb; put(findes); }
     else put({id:newId("f"),kind:"frys",navn,antal,enhed,skuffe:sk,lagtInd:Date.now()});
@@ -832,7 +834,7 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
   // ---------- fast lager: kommer under minimum, sættes varen automatisk på sedlen ----------
   function soegeord(navn){ const l=(laering().frys||{})[norm(navn)]; return (l&&l.soeg)||""; }
   // Bliver en fryservare magen til en anden (samme navn, kurv og enhed), lægges de sammen til én
-  function fletFrys(f){ const andre=alle("frys").filter(x=>x.id!==f.id&&x.skuffe===f.skuffe&&(x.enhed||"stk")===(f.enhed||"stk")&&norm(x.navn)===norm(f.navn));
+  function fletFrys(f){ if(vejes(f.enhed)) return null; const andre=alle("frys").filter(x=>x.id!==f.id&&x.skuffe===f.skuffe&&(x.enhed||"stk")===(f.enhed||"stk")&&norm(x.navn)===norm(f.navn));
     if(!andre.length) return null; const m=get(f.id); if(!m) return null; m.navn=andre[0].navn;
     for(const x of andre){ m.antal=Math.round(((m.antal||0)+(x.antal||0))*100)/100; const a=x.lagtInd||x.updated, b=m.lagtInd||m.updated; if(a&&(!b||a<b)) m.lagtInd=a;
       if(!m.kode&&x.kode) m.kode=x.kode; delete m.udloeb; del(x.id); }
@@ -1537,7 +1539,7 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
         const antal=parseFloat(String($("kAntal").value).replace(",","."))||1, enhed=$("kEnhed").value||"stk", sk2=$("kSkuffe").value;
         husk({enhed,skuffe:sk2,antal,haandteret:Date.now()}); try{ localStorage.setItem("hs_sidsteSkuffe",sk2); }catch(e){}
         laer("frys",n,{enhed,antal,skuffe:sk2});
-        const findes=alle("frys").find(f=>f.skuffe===sk2&&(f.kode===kode||norm(f.navn)===norm(n))&&(f.enhed||"stk")===enhed);
+        const findes=!vejes(enhed)&&alle("frys").find(f=>f.skuffe===sk2&&(f.kode===kode||norm(f.navn)===norm(n))&&(f.enhed||"stk")===enhed);
         if(findes){ findes.antal=(findes.antal||0)+antal; findes.lagtInd=Date.now(); delete findes.udloeb; findes.kode=kode; put(findes); }
         else put({id:newId("f"),kind:"frys",navn:n,antal,enhed,skuffe:sk2,kode,lagtInd:Date.now()});
         toast(n+" lagt i fryseren"); return true;
@@ -1582,7 +1584,7 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
     skalerGamleBilleder(); fletAlleFrys();
   })();
   // ---------- opdatering klar ----------
-  const APPVER="1.6.0";
+  const APPVER="1.6.1";
   $("verTekst").textContent="v"+APPVER;
   let nyVer="";
   async function tjekOpdatering(){
