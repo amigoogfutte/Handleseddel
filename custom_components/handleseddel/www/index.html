@@ -1582,9 +1582,22 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
     if(new URLSearchParams(location.search).get("scan")==="1"){ history.replaceState(null,"",location.pathname); visFane("fryser"); visScanner(); }
     await hentMig(); if(ADMIN) rydGamleMine();
     skalerGamleBilleder(); fletAlleFrys();
+    if(syncState.status==="ok") delOpSammenlagte();
   })();
+  // Engangsrettelse: flæskestege, som den gamle version lagde sammen, deles op i de stykker, de var.
+  // Det nye stykke får et fast id, så to enheder, der gør det samtidig, laver præcis det samme (ingen dubletter).
+  // Der deles kun, hvis varen stadig vejer det samme som efter sammenlægningen.
+  function delOpSammenlagte(){
+    const DELOP=[["f-mwg8uoc3-p8dhso",5.1,2.5,2.6,"2005120199007"],["f-mwg8vqcq-3r70av",1.8,0.9,0.9,""],["f-mx1z990c-fcq2as",3414,1732,1682,""]];
+    for(const [id,samlet,a,b,kode2] of DELOP){
+      const f=get(id), id2=id+"-2";
+      if(!f||db.records[id2]||Math.abs((f.antal||0)-samlet)>1e-6) continue;
+      f.antal=a; put(f);
+      const ny=Object.assign({},f,{id:id2,antal:b}); if(kode2) ny.kode=kode2; delete ny.updated; put(ny);
+    }
+  }
   // ---------- opdatering klar ----------
-  const APPVER="1.6.1";
+  const APPVER="1.6.2";
   $("verTekst").textContent="v"+APPVER;
   let nyVer="";
   async function tjekOpdatering(){
