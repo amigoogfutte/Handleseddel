@@ -1538,7 +1538,7 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
         (iFryser.length?'<div class="card"><h2 style="font-size:16px">I fryseren</h2>'+iFryser.map(f=>{ const s=get(f.skuffe);
           return '<div class="fvare"><div class="navn">'+esc(f.navn)+'<div class="muted">'+esc(tal(f.antal))+" "+esc(flertal(f.enhed,f.antal))+(s?" · "+esc(s.navn):"")+'</div></div><button class="btn small" data-tagud="'+esc(f.id)+'">Tag én ud</button></div>'; }).join("")+'</div>':'')+
         '<div class="card"><h2 style="font-size:16px">Læg i fryseren</h2>'+
-        '<div class="row"><label class="felt" style="width:90px">Antal<input type="number" id="kAntal" value="'+((kendt&&kendt.antal)||1)+'" min="0" step="any" inputmode="decimal"></label>'+
+        '<div class="row"><label class="felt" style="width:90px">Antal<input type="number" id="kAntal" value="1" min="0" step="any" inputmode="decimal"></label>'+
         '<label class="felt grow">Enhed<select id="kEnhed">'+enhedValg((kendt&&kendt.enhed)||"stk")+'</select></label>'+
         '<label class="felt grow">Kurv<select id="kSkuffe">'+sk.map(x=>'<option value="'+esc(x.id)+'"'+(x.id===valgt?" selected":"")+'>'+esc(x.navn)+'</option>').join("")+'</select></label></div>'+
         '<div class="knapper"><button class="btn primary" id="kLaegI">Læg i</button></div></div>'+
@@ -1609,7 +1609,7 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
     }
   }
   // ---------- opdatering klar ----------
-  const APPVER="1.6.4";
+  const APPVER="1.6.5";
   $("verTekst").textContent="v"+APPVER;
   let nyVer="";
   async function tjekOpdatering(){
