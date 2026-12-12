@@ -73,6 +73,10 @@ input[type=search]::-webkit-search-cancel-button{display:none}
 .vantal span{min-width:22px;text-align:center;font-weight:700;font-size:16px}
 .vrund{width:34px;height:34px;border-radius:17px;border:1px solid var(--line);background:#fff;font-size:20px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;color:var(--ink)}
 .vrund:disabled{opacity:.35;cursor:default}
+.stjerne{flex:0 0 auto;align-self:center;width:34px;height:34px;border:none;background:none;font-size:24px;line-height:1;cursor:pointer;color:#C9CED6;padding:0;display:flex;align-items:center;justify-content:center}
+.stjerne.paa{color:#F2B705}
+.nuhead{color:#9A6B00}
+.vare.nu{background:#FFF8DC;margin:0 -10px;padding-left:10px;padding-right:10px;border-radius:10px;border-top-color:transparent}
 .vantal-tekst{align-self:center;color:var(--muted);font-size:14px}
 .tjek{flex:0 0 auto;width:30px;height:30px;border-radius:15px;border:2px solid var(--line);background:#fff;cursor:pointer;margin-top:1px;display:flex;align-items:center;justify-content:center;font-size:17px;color:#fff}
 .vare.taget .tjek{background:var(--accent);border-color:var(--accent)}
@@ -569,7 +573,10 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
     $("nytListe").innerHTML=nye.map(v=>'<div class="nyvare"><span>'+esc(v.navn)+'</span>'+((v.antal||1)>1?'<span class="muted">'+v.antal+' stk.</span>':'')+(v.af?'<span class="muted">'+esc(v.af)+'</span>':'')+'</div>').join(""); }
     const taget=varer.filter(v=>v.taget).sort((a,b)=>(b.tagetTid||0)-(a.tagetTid||0));
     let html="", sidst=null;
-    mangler.map(v=>({v,g:gruppeFor(v.navn)})).sort((a,b)=>grIdx(a.g)-grIdx(b.g)).forEach(({v,g})=>{
+    // ★ "Handl nu": stjernemarkerede varer står samlet øverst
+    const nu=mangler.filter(v=>v.nu).sort((a,b)=>grIdx(gruppeFor(a.navn))-grIdx(gruppeFor(b.navn)));
+    if(nu.length){ html+='<div class="gruppehead nuhead">★ Handl nu ('+nu.length+')</div>'+nu.map(vareHtml).join(""); }
+    mangler.filter(v=>!v.nu).map(v=>({v,g:gruppeFor(v.navn)})).sort((a,b)=>grIdx(a.g)-grIdx(b.g)).forEach(({v,g})=>{
       if(g!==sidst){ html+='<div class="gruppehead">'+esc(GRUPPER[grIdx(g)].navn)+'</div>'; sidst=g; } html+=vareHtml(v); });
     $("seddelListe").innerHTML=mangler.length?html:'<div class="tom">Sedlen er tom. Skriv en vare ovenfor.</div>';
     $("kurvKort").classList.toggle("hidden",!taget.length);
@@ -608,14 +615,18 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
       for(const t of tb){ if(set.has(t.butik)) continue; set.add(t.butik);
         info+='<span class="pille b-'+(BUTIKKER[t.butik]?t.butik:"anden")+'" data-tilbud="'+esc(v.id)+'">'+(t.egen?"★ ":"")+esc(butikNavn(t))+" "+esc(kr(t.pris))+'</span>'; }
     }
-    return '<div class="vare'+(v.taget?" taget":"")+'"><button class="tjek" data-tjek="'+esc(v.id)+'" aria-label="Afkryds">'+(v.taget?"✓":"")+'</button>'+
+    return '<div class="vare'+(v.taget?" taget":"")+(!v.taget&&v.nu?" nu":"")+'"><button class="tjek" data-tjek="'+esc(v.id)+'" aria-label="Afkryds">'+(v.taget?"✓":"")+'</button>'+
       '<div class="indhold"><div class="navn" data-ret="'+esc(v.id)+'">'+esc(v.navn)+'</div>'+(!v.taget&&hvemTekst(v)?'<div class="hvem">'+esc(hvemTekst(v))+'</div>':'')+(info?'<div class="info">'+info+'</div>':"")+'</div>'+
       (billedeFor(v)?'<img class="vthumb" data-tilbud="'+esc(v.id)+'" src="'+esc(billedeFor(v))+'" alt="">':'')+
-      (v.taget?(v.antal>1?'<span class="vantal-tekst">'+v.antal+' stk.</span>':''):'<div class="vantal"><button class="vrund" data-vminus="'+esc(v.id)+'" aria-label="Færre"'+((v.antal||1)<=1?' disabled':'')+'>−</button><span>'+(v.antal||1)+'</span><button class="vrund" data-vplus="'+esc(v.id)+'" aria-label="Flere">+</button></div>')+'</div>';
+      (v.taget?(v.antal>1?'<span class="vantal-tekst">'+v.antal+' stk.</span>':''):'<div class="vantal"><button class="vrund" data-vminus="'+esc(v.id)+'" aria-label="Færre"'+((v.antal||1)<=1?' disabled':'')+'>−</button><span>'+(v.antal||1)+'</span><button class="vrund" data-vplus="'+esc(v.id)+'" aria-label="Flere">+</button></div>')+
+      (v.taget?'':'<button class="stjerne'+(v.nu?" paa":"")+'" data-nu="'+esc(v.id)+'" aria-label="'+(v.nu?"Fjern stjerne":"Handl nu")+'">'+(v.nu?"★":"☆")+'</button>')+'</div>';
   }
   // antal på sedlen
   document.addEventListener("click",e=>{ const b=e.target.closest("[data-vplus],[data-vminus]"); if(!b) return; e.stopPropagation();
     const v=get(b.dataset.vplus||b.dataset.vminus); if(!v) return; const n=(v.antal||1)+(b.dataset.vplus?1:-1); if(n<1) return; v.antal=n; put(v); },true);
+  // stjerne: marker hvad der skal handles lige nu
+  document.addEventListener("click",e=>{ const b=e.target.closest("[data-nu]"); if(!b) return; e.stopPropagation();
+    const v=get(b.dataset.nu); if(!v) return; if(v.nu) delete v.nu; else v.nu=true; put(v); },true);
   const ENHEDER=["stk","pose","pakke","bakke","boks","æske","portion","kg","g","liter","dl","rulle","glas"];
   function flertal(e,n){ e=e||"stk"; if(e==="stk") return "stk."; if(n===1) return e; return ({pose:"poser",pakke:"pakker",bakke:"bakker",boks:"bokse","æske":"æsker",portion:"portioner",rulle:"ruller"})[e]||e; }
   // Varer vejet i g/kg er hver sit stykke (fx to flæskestege) – de lægges aldrig sammen til ét
@@ -643,13 +654,13 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
     const findes=alle("vare").find(v=>!v.taget&&norm(v.navn)===norm(n));
     if(findes){ findes.antal=(findes.antal||1)+a; put(findes); toast(n+" står allerede på sedlen – nu "+findes.antal+" stk."); return; }
     const gl=alle("vare").find(v=>v.taget&&norm(v.navn)===norm(n));
-    if(gl){ gl.taget=false; gl.antal=a; gl.oprettet=Date.now(); gl.enhed=ENHED; if(MITNAVN) gl.af=MITNAVN; else delete gl.af; put(gl); return; }
+    if(gl){ gl.taget=false; delete gl.nu; gl.antal=a; gl.oprettet=Date.now(); gl.enhed=ENHED; if(MITNAVN) gl.af=MITNAVN; else delete gl.af; put(gl); return; }
     const ny={id:newId("v"),kind:"vare",navn:n,taget:false,oprettet:Date.now(),enhed:ENHED}; if(MITNAVN) ny.af=MITNAVN; if(a>1) ny.antal=a; put(ny);
   }
   document.addEventListener("click",e=>{
     const el=e.target.closest("[data-tjek],[data-ret],[data-tilbud],[data-frys],[data-plus],[data-minus],[data-fret],[data-nyfrys]");
     if(!el) return;
-    if(el.dataset.tjek){ const v=get(el.dataset.tjek); if(!v) return; v.taget=!v.taget; v.tagetTid=Date.now(); put(v); if(v.taget) husk(v.navn,true); }
+    if(el.dataset.tjek){ const v=get(el.dataset.tjek); if(!v) return; v.taget=!v.taget; v.tagetTid=Date.now(); if(v.taget) delete v.nu; put(v); if(v.taget) husk(v.navn,true); }
     else if(el.dataset.ret) retVare(el.dataset.ret);
     else if(el.dataset.tilbud) visTilbud(el.dataset.tilbud);
     else if(el.dataset.frys) visFrysFor(el.dataset.frys);
@@ -1609,7 +1620,7 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
     }
   }
   // ---------- opdatering klar ----------
-  const APPVER="1.6.5";
+  const APPVER="1.7.0";
   $("verTekst").textContent="v"+APPVER;
   let nyVer="";
   async function tjekOpdatering(){
