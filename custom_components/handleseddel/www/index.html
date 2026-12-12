@@ -76,7 +76,12 @@ input[type=search]::-webkit-search-cancel-button{display:none}
 .stjerne{flex:0 0 auto;align-self:center;width:34px;height:34px;border:none;background:none;font-size:24px;line-height:1;cursor:pointer;color:#C9CED6;padding:0;display:flex;align-items:center;justify-content:center}
 .stjerne.paa{color:#F2B705}
 .nuhead{color:#9A6B00}
-.vare.nu{background:#FFF8DC;margin:0 -10px;padding-left:10px;padding-right:10px;border-radius:10px;border-top-color:transparent}
+.nusektion{background:#FFF8DC;margin:0 -10px 6px;padding:2px 10px 4px;border-radius:12px}
+.nusektion .gruppehead.nuhead{font-size:14px;padding-top:10px}
+.nusektion .gruppehead.under{padding-top:10px;color:#9A6B00;opacity:.85}
+.gruppehead.resten{padding-top:16px;border-top:2px solid var(--line)}
+#addNu{flex:0 0 auto;width:44px;padding:0;font-size:24px;line-height:1;border:1px solid var(--line);background:#fff;border-radius:12px;color:#C9CED6;cursor:pointer}
+#addNu.paa{color:#F2B705;background:#FFF8DC;border-color:#F2B705}
 .vantal-tekst{align-self:center;color:var(--muted);font-size:14px}
 .tjek{flex:0 0 auto;width:30px;height:30px;border-radius:15px;border:2px solid var(--line);background:#fff;cursor:pointer;margin-top:1px;display:flex;align-items:center;justify-content:center;font-size:17px;color:#fff}
 .vare.taget .tjek{background:var(--accent);border-color:var(--accent)}
@@ -230,6 +235,7 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
     <form class="add" id="addForm" autocomplete="off">
       <div class="row">
         <div class="grow acwrap"><input type="text" id="addInput" placeholder="Tilføj vare …" enterkeyhint="done" autocomplete="off" style="width:100%"><div id="ofte" class="acliste hidden" role="listbox"></div></div>
+        <button type="button" id="addNu" aria-label="Handl nu" title="Marker med stjerne – handl nu">☆</button>
         <input type="number" id="addAntal" value="1" min="1" step="1" inputmode="numeric" aria-label="Antal" title="Antal">
         <button class="btn primary" type="submit">Tilføj</button>
       </div>
@@ -573,11 +579,13 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
     $("nytListe").innerHTML=nye.map(v=>'<div class="nyvare"><span>'+esc(v.navn)+'</span>'+((v.antal||1)>1?'<span class="muted">'+v.antal+' stk.</span>':'')+(v.af?'<span class="muted">'+esc(v.af)+'</span>':'')+'</div>').join(""); }
     const taget=varer.filter(v=>v.taget).sort((a,b)=>(b.tagetTid||0)-(a.tagetTid||0));
     let html="", sidst=null;
-    // ★ "Handl nu": stjernemarkerede varer står samlet øverst
-    const nu=mangler.filter(v=>v.nu).sort((a,b)=>grIdx(gruppeFor(a.navn))-grIdx(gruppeFor(b.navn)));
-    if(nu.length){ html+='<div class="gruppehead nuhead">★ Handl nu ('+nu.length+')</div>'+nu.map(vareHtml).join(""); }
-    mangler.filter(v=>!v.nu).map(v=>({v,g:gruppeFor(v.navn)})).sort((a,b)=>grIdx(a.g)-grIdx(b.g)).forEach(({v,g})=>{
-      if(g!==sidst){ html+='<div class="gruppehead">'+esc(GRUPPER[grIdx(g)].navn)+'</div>'; sidst=g; } html+=vareHtml(v); });
+    // sedlen deles i 2: ★ "Handl nu" øverst og resten nedenunder – begge dele i varegrupper
+    const grupperet=(liste,kl)=>{ let h="", sid=null; liste.map(v=>({v,g:gruppeFor(v.navn)})).sort((a,b)=>grIdx(a.g)-grIdx(b.g)).forEach(({v,g})=>{
+      if(g!==sid){ h+='<div class="gruppehead'+(kl||"")+'">'+esc(GRUPPER[grIdx(g)].navn)+'</div>'; sid=g; } h+=vareHtml(v); }); return h; };
+    const nu=mangler.filter(v=>v.nu), resten=mangler.filter(v=>!v.nu);
+    if(nu.length){ html+='<div class="nusektion"><div class="gruppehead nuhead">★ Handl nu ('+nu.length+')</div>'+grupperet(nu," under")+'</div>';
+      if(resten.length) html+='<div class="gruppehead resten">Resten af sedlen ('+resten.length+')</div>'; }
+    html+=grupperet(resten);
     $("seddelListe").innerHTML=mangler.length?html:'<div class="tom">Sedlen er tom. Skriv en vare ovenfor.</div>';
     $("kurvKort").classList.toggle("hidden",!taget.length);
     $("kurvTitel").textContent="I kurven ("+taget.length+")";
@@ -648,14 +656,18 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
   try{ const k=localStorage.getItem("hs_kladde"); if(k) $("addInput").value=k; }catch(e){}
   $("addInput").addEventListener("input",()=>{ try{ const v=$("addInput").value; v?localStorage.setItem("hs_kladde",v):localStorage.removeItem("hs_kladde"); }catch(e){} });
   function rydKladde(){ try{ localStorage.removeItem("hs_kladde"); }catch(e){} }
-  $("addForm").onsubmit=e=>{ e.preventDefault(); const n=$("addInput").value.trim(); if(!n) return; tilfoejVare(n,addAntal()); $("addInput").value=""; rydKladde(); nulAntal(); renderOfte(); rydAdd(); };
-  function tilfoejVare(n,a){
+  // ☆ ved tilføj-feltet: varen får stjerne med det samme
+  let addNu=false; const visAddNu=()=>{ const b=$("addNu"); b.classList.toggle("paa",addNu); b.textContent=addNu?"★":"☆"; b.setAttribute("aria-pressed",addNu?"true":"false"); };
+  $("addNu").onclick=()=>{ addNu=!addNu; visAddNu(); };
+  const nulAddNu=()=>{ addNu=false; visAddNu(); };
+  $("addForm").onsubmit=e=>{ e.preventDefault(); const n=$("addInput").value.trim(); if(!n) return; tilfoejVare(n,addAntal(),addNu); $("addInput").value=""; rydKladde(); nulAntal(); nulAddNu(); renderOfte(); rydAdd(); };
+  function tilfoejVare(n,a,nu){
     a=a>0?Math.round(a):1;
     const findes=alle("vare").find(v=>!v.taget&&norm(v.navn)===norm(n));
-    if(findes){ findes.antal=(findes.antal||1)+a; put(findes); toast(n+" står allerede på sedlen – nu "+findes.antal+" stk."); return; }
+    if(findes){ findes.antal=(findes.antal||1)+a; if(nu) findes.nu=true; put(findes); toast(n+" står allerede på sedlen – nu "+findes.antal+" stk."); return; }
     const gl=alle("vare").find(v=>v.taget&&norm(v.navn)===norm(n));
-    if(gl){ gl.taget=false; delete gl.nu; gl.antal=a; gl.oprettet=Date.now(); gl.enhed=ENHED; if(MITNAVN) gl.af=MITNAVN; else delete gl.af; put(gl); return; }
-    const ny={id:newId("v"),kind:"vare",navn:n,taget:false,oprettet:Date.now(),enhed:ENHED}; if(MITNAVN) ny.af=MITNAVN; if(a>1) ny.antal=a; put(ny);
+    if(gl){ gl.taget=false; if(nu) gl.nu=true; else delete gl.nu; gl.antal=a; gl.oprettet=Date.now(); gl.enhed=ENHED; if(MITNAVN) gl.af=MITNAVN; else delete gl.af; put(gl); return; }
+    const ny={id:newId("v"),kind:"vare",navn:n,taget:false,oprettet:Date.now(),enhed:ENHED}; if(nu) ny.nu=true; if(MITNAVN) ny.af=MITNAVN; if(a>1) ny.antal=a; put(ny);
   }
   document.addEventListener("click",e=>{
     const el=e.target.closest("[data-tjek],[data-ret],[data-tilbud],[data-frys],[data-plus],[data-minus],[data-fret],[data-nyfrys]");
@@ -706,7 +718,7 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
     $("ofte").innerHTML=l.map(h=>'<div class="acvalg" role="option" data-ofte="'+esc(h.navn)+'"><span>'+esc(h.navn)+'</span><span class="muted">købt '+(h.n||0)+' gange</span></div>').join("");
     const vis=l.length>0&&document.activeElement===$("addInput"); $("ofte").classList.toggle("hidden",!vis); $("ofte").parentNode.classList.toggle("aaben",vis);
   }
-  document.addEventListener("click",e=>{ const b=e.target.closest("[data-ofte]"); if(!b) return; tilfoejVare(b.dataset.ofte,addAntal()); nulAntal(); const i=$("addInput"); i.value=""; renderOfte(); rydAdd(); i.focus(); });
+  document.addEventListener("click",e=>{ const b=e.target.closest("[data-ofte]"); if(!b) return; tilfoejVare(b.dataset.ofte,addAntal(),addNu); nulAntal(); nulAddNu(); const i=$("addInput"); i.value=""; renderOfte(); rydAdd(); i.focus(); });
   let acValgt=-1;
   $("addInput").addEventListener("input",renderOfte);
   $("addInput").addEventListener("focus",renderOfte);
@@ -1620,7 +1632,7 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
     }
   }
   // ---------- opdatering klar ----------
-  const APPVER="1.7.0";
+  const APPVER="1.7.1";
   $("verTekst").textContent="v"+APPVER;
   let nyVer="";
   async function tjekOpdatering(){
