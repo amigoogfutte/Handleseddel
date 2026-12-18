@@ -269,6 +269,12 @@ def opdater_sensor(hass: HomeAssistant, data: dict) -> None:
     varer = [r for r in data.values() if isinstance(r, dict) and r.get("kind") == "vare"
              and not r.get("deleted") and not r.get("taget")]
     varer.sort(key=lambda r: r.get("oprettet") or 0)
+    # Flere sedler: varer uden "seddel" står på standard-sedlen
+    sedler = {k: v.get("navn") for k, v in data.items() if isinstance(v, dict) and v.get("kind") == "seddel" and not v.get("deleted")}
+    std = sedler.get("sd-standard") or "Handleseddel"
+
+    def seddel(r):
+        return sedler.get(r.get("seddel")) or std
 
     def tid(ms):
         try:
@@ -281,7 +287,7 @@ def opdater_sensor(hass: HomeAssistant, data: dict) -> None:
         "icon": "mdi:cart-outline",
         "unit_of_measurement": "varer",
         "varer": [{"navn": r.get("navn", ""), "antal": r.get("antal", 1), "af": r.get("af", ""),
-                   "tilfoejet": tid(r.get("oprettet"))} for r in varer],
+                   "tilfoejet": tid(r.get("oprettet")), "seddel": seddel(r)} for r in varer],
     })
 
 

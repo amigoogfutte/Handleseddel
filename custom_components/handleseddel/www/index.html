@@ -80,7 +80,7 @@ input[type=search]::-webkit-search-cancel-button{display:none}
 .nusektion .gruppehead.nuhead{font-size:14px;padding-top:10px}
 .nusektion .gruppehead.under{padding-top:10px;color:#9A6B00;opacity:.85}
 .gruppehead.resten{padding-top:16px;border-top:2px solid var(--line)}
-#addNu{flex:0 0 auto;width:44px;padding:0;font-size:24px;line-height:1;border:1px solid var(--line);background:#fff;border-radius:12px;color:#C9CED6;cursor:pointer}
+#addNu{flex:0 0 auto;width:44px;min-height:48px;padding:0;font-size:24px;line-height:1;border:1px solid var(--line);background:#fff;border-radius:12px;color:#C9CED6;cursor:pointer}
 #addNu.paa{color:#F2B705;background:#FFF8DC;border-color:#F2B705}
 .vantal-tekst{align-self:center;color:var(--muted);font-size:14px}
 .tjek{flex:0 0 auto;width:30px;height:30px;border-radius:15px;border:2px solid var(--line);background:#fff;cursor:pointer;margin-top:1px;display:flex;align-items:center;justify-content:center;font-size:17px;color:#fff}
@@ -218,14 +218,29 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
 .vareinfo{display:flex;gap:12px;align-items:center}
 .vareinfo img{width:72px;height:72px;object-fit:contain;background:#fff;border-radius:10px;flex:0 0 auto}
   .vare .hvem{font-size:12px;color:var(--muted,#888);margin-top:1px}
+/* Flere sedler: faner øverst, swipe sidelæns mellem dem */
+#nySeddelBtn{margin-right:8px;font-size:24px;font-weight:600}
+.topknapper{display:flex}
+#sedlerBar{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 0 6px;-webkit-overflow-scrolling:touch}
+#sedlerBar::-webkit-scrollbar{display:none}
+body.skaerm #nySeddelBtn,body.skaerm #sedlerBar,body.fryserfane #nySeddelBtn,body.fryserfane #sedlerBar{display:none!important}
+#sedlerBar button{flex:0 0 auto;border:1px solid var(--line);background:#fff;border-radius:16px;padding:6px 12px;font-size:14px;font-weight:600;cursor:pointer;color:var(--muted);white-space:nowrap}
+#sedlerBar button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+#sedlerBar .stal{font-weight:700;opacity:.8;margin-left:4px}
+@keyframes indV{from{transform:translateX(40px);opacity:.3}to{transform:none;opacity:1}}
+@keyframes indH{from{transform:translateX(-40px);opacity:.3}to{transform:none;opacity:1}}
+#seddelKort.fraH{animation:indV .18s ease-out}
+#seddelKort.fraV{animation:indH .18s ease-out}
+.seddelnavn{font-size:11px;font-weight:700;color:var(--accent);background:var(--accent-soft);border-radius:8px;padding:2px 7px;margin-left:6px}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header class="top">
     <h1 id="titel">Handleseddel</h1>
-    <div class="menuboks"><button class="iconbtn" id="indstBtn" aria-label="Indstillinger">⚙︎</button><div class="ver" id="verTekst"></div></div>
+    <div class="menuboks"><div class="topknapper"><button class="iconbtn" id="nySeddelBtn" aria-label="Ny seddel" title="Ny seddel">+</button><button class="iconbtn" id="indstBtn" aria-label="Indstillinger">⚙︎</button></div><div class="ver" id="verTekst"></div></div>
   </header>
+  <div id="sedlerBar" class="hidden" role="tablist" aria-label="Sedler"></div>
   <div id="syncBar" class="busy hidden"></div>
 
   <div id="nytPop" class="hidden" role="dialog" aria-modal="true" aria-labelledby="nytTitel"><div id="nytBoks"><h2 id="nytTitel">Tilføjet siden sidst</h2><p class="muted" style="margin:0">Skrevet på sedlen, siden du sidst kiggede.</p><div id="nytListe"></div><button class="btn primary" id="nytSet">OK</button></div></div>
@@ -333,6 +348,21 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
     if(prev.kind==="frys") put(Object.assign({},prev,{deleted:true,slettet:Date.now()}));
     else put({id,kind:prev.kind,deleted:true}); }
   const get=id=>{ const r=db.records[id]; return r&&!r.deleted?Object.assign({},r):null; };
+
+  // ---------- flere sedler ----------
+  // Standard-sedlen har id "sd-standard". Varer uden "seddel" hører til den (alle de varer, der fandtes før).
+  // Andre sedler er poster {kind:"seddel",navn,orden}. Hvilken seddel der vises, huskes pr. enhed.
+  const STD="sd-standard";
+  function sedler(){ const s=get(STD); const std={id:STD,navn:(s&&s.navn)||"Handleseddel",orden:-1e9};
+    return [std].concat(alle("seddel").filter(x=>x.id!==STD).sort((a,b)=>(a.orden||0)-(b.orden||0)||(a.id<b.id?-1:1))); }
+  const seddelFindes=id=>id===STD||!!get(id);
+  const seddelAf=v=>(v&&v.seddel&&seddelFindes(v.seddel))?v.seddel:STD;
+  const seddelNavn=id=>{ const s=sedler().find(x=>x.id===id); return s?s.navn:"Handleseddel"; };
+  let AKTIV=STD; try{ AKTIV=localStorage.getItem("hs_seddel")||STD; }catch(e){}
+  const aktiv=()=>seddelFindes(AKTIV)?AKTIV:STD;
+  // Varer på én bestemt seddel (standard: den, der vises nu)
+  const varerPaa=sid=>{ sid=sid||aktiv(); return alle("vare").filter(v=>seddelAf(v)===sid); };
+  const manglerPaa=(navn,sid)=>varerPaa(sid).some(v=>!v.taget&&norm(v.navn)===norm(navn));
 
   // --- login (samme metode som de andre apps) ---
   let inFrame=false; try{ inFrame=window.self!==window.top; }catch(e){ inFrame=true; }
@@ -539,10 +569,60 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
   function visFane(f){ fane=f; try{ localStorage.setItem("hs_fane",f); }catch(e){}
     $("v-seddel").classList.toggle("hidden",f!=="seddel"); $("v-fryser").classList.toggle("hidden",f!=="fryser");
     $("tab-seddel").setAttribute("aria-pressed",f==="seddel"); $("tab-fryser").setAttribute("aria-pressed",f==="fryser");
-    $("titel").textContent=f==="seddel"?"Handleseddel":"Fryser"; window.scrollTo(0,0); }
+    document.body.classList.toggle("fryserfane",f!=="seddel");
+    $("titel").textContent=f==="seddel"?seddelNavn(aktiv()):"Fryser"; window.scrollTo(0,0); }
   $("tab-seddel").onclick=()=>visFane("seddel"); $("tab-fryser").onclick=()=>visFane("fryser");
 
   let render=function(){ drawSync(); renderSeddel(); renderFryser(); };
+
+  // ---------- skift mellem sedler: faner øverst, + for ny, swipe sidelæns ----------
+  function renderSedlerBar(){
+    const l=sedler(), bar=$("sedlerBar"), a=aktiv();
+    bar.classList.toggle("hidden",l.length<2);
+    if(l.length<2){ bar.innerHTML=""; return; }
+    const html=l.map(s=>{ const n=varerPaa(s.id).filter(v=>!v.taget).length;
+      return '<button role="tab" data-sdvis="'+esc(s.id)+'" aria-pressed="'+(s.id===a)+'">'+esc(s.navn)+(n?'<span class="stal">'+n+'</span>':'')+'</button>'; }).join("");
+    if(bar.innerHTML!==html){ bar.innerHTML=html; const b=bar.querySelector('[aria-pressed="true"]'); if(b) try{ b.scrollIntoView({inline:"nearest",block:"nearest"}); }catch(e){} }
+  }
+  function skiftSeddel(id,retning){
+    if(!seddelFindes(id)||id===aktiv()) return;
+    AKTIV=id; try{ localStorage.setItem("hs_seddel",id); }catch(e){}
+    nulAddNu(); render();
+    const k=$("seddelKort"); k.classList.remove("fraH","fraV"); void k.offsetWidth; if(retning) k.classList.add(retning>0?"fraH":"fraV");
+  }
+  function nySeddel(navn,vis){
+    const max=Math.max(0,...alle("seddel").filter(x=>x.id!==STD).map(x=>x.orden||0));
+    const r={id:newId("sd"),kind:"seddel",navn:navn.slice(0,40),orden:max+1}; put(r);
+    if(vis) skiftSeddel(r.id,1); toast("Seddel „"+r.navn+"“ oprettet"); return r;
+  }
+  function sletSeddel(id){
+    if(id===STD) return; const s=get(id); if(!s) return;
+    const v=varerPaa(id); if(v.length&&!confirm("Slet sedlen „"+s.navn+"“ og de "+v.length+" varer på den?")) return;
+    v.forEach(x=>del(x.id)); del(id);
+    if(AKTIV===id){ AKTIV=STD; try{ localStorage.setItem("hs_seddel",STD); }catch(e){} }
+    render(); toast("Sedlen „"+s.navn+"“ er slettet",()=>{ put(s); v.forEach(x=>put(x)); });
+  }
+  $("nySeddelBtn").onclick=()=>{
+    aabenArk('<h2>Ny seddel</h2><form id="nsForm" autocomplete="off"><label class="felt">Navn<input type="text" id="nsNavn" placeholder="fx Byggemarked, Fest, Sommerhus" maxlength="40" required></label>'+
+      '<div class="knapper"><button type="button" class="btn" id="lukA">Annullér</button><button class="btn primary">Opret</button></div></form>');
+    $("lukA").onclick=lukArk;
+    $("nsForm").onsubmit=e=>{ e.preventDefault(); const n=$("nsNavn").value.trim(); if(!n) return; lukArk(); if(fane!=="seddel") visFane("seddel"); nySeddel(n,true); };
+    setTimeout(()=>{ const i=$("nsNavn"); if(i) i.focus(); },80);
+  };
+  document.addEventListener("click",e=>{ const b=e.target.closest("[data-sdvis]"); if(!b) return;
+    const l=sedler().map(x=>x.id); skiftSeddel(b.dataset.sdvis,l.indexOf(b.dataset.sdvis)-l.indexOf(aktiv())); });
+  // Swipe sidelæns på sedlen: til venstre = næste seddel, til højre = forrige
+  (function(){
+    let x0=null,y0=0,t0=0;
+    const omraade=$("v-seddel");
+    omraade.addEventListener("touchstart",e=>{ if(e.touches.length!==1||e.target.closest("input,select,textarea,#sedlerBar")){ x0=null; return; }
+      x0=e.touches[0].clientX; y0=e.touches[0].clientY; t0=Date.now(); },{passive:true});
+    omraade.addEventListener("touchend",e=>{ if(x0==null) return; const t=e.changedTouches[0]; const dx=t.clientX-x0, dy=t.clientY-y0; x0=null;
+      if(Math.abs(dx)<60||Math.abs(dx)<Math.abs(dy)*1.6||Date.now()-t0>800) return;
+      const l=sedler().map(s=>s.id); if(l.length<2) return; const i=l.indexOf(aktiv());
+      const j=dx<0?i+1:i-1; if(j<0||j>=l.length){ toast(dx<0?"Det er den sidste seddel":"Det er den første seddel"); return; }
+      skiftSeddel(l[j],dx<0?1:-1); },{passive:true});
+  })();
 
   // ---------- varegrupper: sedlen sorteres efter butikkens afdelinger ----------
   const GRUPPER=[
@@ -570,13 +650,17 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
   function renderSeddel(){
     matchCache.clear();
     { const n=mineTilbud().length; $("mineBtn").textContent="★ Mine tilbud"+(n?" ("+n+")":""); }
-    const varer=alle("vare");
-    const mangler=varer.filter(v=>!v.taget).sort((a,b)=>(a.oprettet||0)-(b.oprettet||0));
-    // "Tilføjet siden sidst": det andre har skrevet på sedlen, siden appen sidst var åben her – forsvinder når varen slettes eller købes
-    const nye=mangler.filter(v=>(v.oprettet||0)>SIDST&&v.enhed!==ENHED);
+    renderSedlerBar();
+    const sid=aktiv();
+    if(fane==="seddel") $("titel").textContent=seddelNavn(sid);
+    // "Tilføjet siden sidst": det andre har skrevet på alle sedler, siden appen sidst var åben her – forsvinder når varen slettes eller købes
+    const nye=alle("vare").filter(v=>!v.taget&&(v.oprettet||0)>SIDST&&v.enhed!==ENHED).sort((a,b)=>(a.oprettet||0)-(b.oprettet||0));
+    const flereSedler=sedler().length>1;
     const pop=$("nytPop"); if(!nye.length||document.body.classList.contains("skaerm")){ pop.classList.add("hidden"); } else { pop.classList.remove("hidden");
     $("nytTitel").textContent="Tilføjet siden sidst ("+nye.length+")";
-    $("nytListe").innerHTML=nye.map(v=>'<div class="nyvare"><span>'+esc(v.navn)+'</span>'+((v.antal||1)>1?'<span class="muted">'+v.antal+' stk.</span>':'')+(v.af?'<span class="muted">'+esc(v.af)+'</span>':'')+'</div>').join(""); }
+    $("nytListe").innerHTML=nye.map(v=>'<div class="nyvare"><span>'+esc(v.navn)+(flereSedler?'<span class="seddelnavn">'+esc(seddelNavn(seddelAf(v)))+'</span>':'')+'</span>'+((v.antal||1)>1?'<span class="muted">'+v.antal+' stk.</span>':'')+(v.af?'<span class="muted">'+esc(v.af)+'</span>':'')+'</div>').join(""); }
+    const varer=varerPaa(sid);
+    const mangler=varer.filter(v=>!v.taget).sort((a,b)=>(a.oprettet||0)-(b.oprettet||0));
     const taget=varer.filter(v=>v.taget).sort((a,b)=>(b.tagetTid||0)-(a.tagetTid||0));
     let html="", sidst=null;
     // sedlen deles i 2: ★ "Handl nu" øverst og resten nedenunder – begge dele i varegrupper
@@ -592,7 +676,7 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
     $("kurvListe").innerHTML=taget.map(vareHtml).join("");
     const t=$("talSeddel"); t.textContent=mangler.length; t.classList.toggle("hidden",!mangler.length);
     // forslag: tidligere varer + fryservarer
-    const navne=new Set(); varer.forEach(v=>navne.add(v.navn)); alle("frys").forEach(f=>navne.add(f.navn));
+    const navne=new Set(); alle("vare").forEach(v=>navne.add(v.navn)); alle("frys").forEach(f=>navne.add(f.navn));
     alle("historik").forEach(h=>navne.add(h.navn));
     const hyppig={}; alle("historik").forEach(h=>{ hyppig[norm(h.navn)]=h.n||0; });
     $("forslag").innerHTML=[...navne].sort((a,b)=>(hyppig[norm(b)]||0)-(hyppig[norm(a)]||0)||a.localeCompare(b,"da")).map(n=>'<option value="'+esc(n)+'">').join("");
@@ -643,7 +727,7 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
   const enhedValg=v=>ENHEDER.map(e=>'<option value="'+e+'"'+(e===(v||"stk")?" selected":"")+'>'+flertal(e,2)+'</option>').join("");
   // Står varen allerede på sedlen (fx "Kaffe" når tilbuddet hedder "Gevalia Mellemristet kaffe 400 g")?
   function paaSedlen(navn,kort){
-    return alle("vare").some(v=>{ if(v.taget) return false; const n=norm(v.navn);
+    return varerPaa(aktiv()).some(v=>{ if(v.taget) return false; const n=norm(v.navn);
       if(n===norm(navn)||(kort&&n===norm(kort))) return true;
       const tk=ord(v.navn); return tk.length>0&&passer(tk,navn); }); }
   function billedeFor(v){ if(v.taget) return ""; const t=tilbudFor(v.navn).find(x=>x.egen&&x.billede); return t?t.billede:""; }
@@ -661,13 +745,16 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
   $("addNu").onclick=()=>{ addNu=!addNu; visAddNu(); };
   const nulAddNu=()=>{ addNu=false; visAddNu(); };
   $("addForm").onsubmit=e=>{ e.preventDefault(); const n=$("addInput").value.trim(); if(!n) return; tilfoejVare(n,addAntal(),addNu); $("addInput").value=""; rydKladde(); nulAntal(); nulAddNu(); renderOfte(); rydAdd(); };
-  function tilfoejVare(n,a,nu){
-    a=a>0?Math.round(a):1;
-    const findes=alle("vare").find(v=>!v.taget&&norm(v.navn)===norm(n));
-    if(findes){ findes.antal=(findes.antal||1)+a; if(nu) findes.nu=true; put(findes); toast(n+" står allerede på sedlen – nu "+findes.antal+" stk."); return; }
-    const gl=alle("vare").find(v=>v.taget&&norm(v.navn)===norm(n));
+  // sid: hvilken seddel varen skal på (standard: den seddel, der vises nu)
+  function tilfoejVare(n,a,nu,sid){
+    a=(typeof a==="number"&&a>0)?Math.round(a):1; nu=nu===true;
+    sid=(sid&&seddelFindes(sid))?sid:aktiv();
+    const her=varerPaa(sid);
+    const findes=her.find(v=>!v.taget&&norm(v.navn)===norm(n));
+    if(findes){ findes.antal=(findes.antal||1)+a; if(nu) findes.nu=true; put(findes); toast(n+" står allerede på "+seddelNavn(sid)+" – nu "+findes.antal+" stk."); return; }
+    const gl=her.find(v=>v.taget&&norm(v.navn)===norm(n));
     if(gl){ gl.taget=false; if(nu) gl.nu=true; else delete gl.nu; gl.antal=a; gl.oprettet=Date.now(); gl.enhed=ENHED; if(MITNAVN) gl.af=MITNAVN; else delete gl.af; put(gl); return; }
-    const ny={id:newId("v"),kind:"vare",navn:n,taget:false,oprettet:Date.now(),enhed:ENHED}; if(nu) ny.nu=true; if(MITNAVN) ny.af=MITNAVN; if(a>1) ny.antal=a; put(ny);
+    const ny={id:newId("v"),kind:"vare",navn:n,taget:false,oprettet:Date.now(),enhed:ENHED}; if(sid!==STD) ny.seddel=sid; if(nu) ny.nu=true; if(MITNAVN) ny.af=MITNAVN; if(a>1) ny.antal=a; put(ny);
   }
   document.addEventListener("click",e=>{
     const el=e.target.closest("[data-tjek],[data-ret],[data-tilbud],[data-frys],[data-plus],[data-minus],[data-fret],[data-nyfrys]");
@@ -681,7 +768,7 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
     else if(el.dataset.fret) retFrys(el.dataset.fret);
     else if(el.dataset.nyfrys) nyFrysForm(el.dataset.nyfrys);
   });
-  $("rydBtn").onclick=()=>{ const t=alle("vare").filter(v=>v.taget); t.forEach(v=>{ husk(v.navn,false); del(v.id); }); toast("Kurven er ryddet",()=>{ t.forEach(v=>{ v.taget=true; put(v); }); }); };
+  $("rydBtn").onclick=()=>{ const t=varerPaa(aktiv()).filter(v=>v.taget); t.forEach(v=>{ husk(v.navn,false); del(v.id); }); toast("Kurven er ryddet",()=>{ t.forEach(v=>{ v.taget=true; put(v); }); }); };
   // Husker varer og hvor tit de bliver købt, så de oftest købte kan tilføjes med ét tryk.
   function husk(navn,koebt){ const id="h-"+norm(navn).replace(/ /g,"_").slice(0,100); if(id.length<4) return;
     const h=get(id)||{id,kind:"historik",navn,n:0}; if(koebt){ h.n=(h.n||0)+1; h.sidst=Date.now(); h.navn=navn; put(h); } else if(!get(id)) put(h); }
@@ -690,7 +777,7 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
   function mestBrugte(){ const n=mestAntal(); if(!n) return [];
     return alle("historik").filter(h=>(h.n||0)>0).sort((a,b)=>(b.n||0)-(a.n||0)||(b.sidst||0)-(a.sidst||0)).slice(0,n); }
   function visMestBrugte(){
-    const l=mestBrugte(); const paa=new Set(alle("vare").filter(v=>!v.taget).map(v=>norm(v.navn)));
+    const l=mestBrugte(); const paa=new Set(varerPaa(aktiv()).filter(v=>!v.taget).map(v=>norm(v.navn)));
     const grp=l.map(h=>({h,g:gruppeFor(h.navn)})).sort((a,b)=>grIdx(a.g)-grIdx(b.g)||a.h.navn.localeCompare(b.h.navn,"da"));
     let html="", sidst=null;
     grp.forEach(({h,g})=>{ if(g!==sidst){ html+='<div class="gruppehead">'+esc(GRUPPER[grIdx(g)].navn)+'</div>'; sidst=g; }
@@ -703,14 +790,14 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
     document.querySelectorAll("[data-mest]").forEach(c=>c.onchange=opd);
     $("lukA").onclick=lukArk;
     $("mestTilf").onclick=()=>{ const v=[...document.querySelectorAll("[data-mest]:checked:not(:disabled)")].map(c=>c.dataset.mest); if(!v.length) return;
-      v.forEach(tilfoejVare); lukArk(); toast(v.length===1?v[0]+" sat på sedlen":v.length+" varer sat på sedlen"); };
+      v.forEach(n=>tilfoejVare(n)); lukArk(); toast(v.length===1?v[0]+" sat på sedlen":v.length+" varer sat på sedlen"); };
   }
   $("mestBtn").onclick=visMestBrugte;
   // Forslag kommer først, når man skriver – de varer I køber mest, der passer til det skrevne
   function renderOfte(){
     const q=norm(($("addInput")||{}).value||"");
     if(!q){ $("ofte").innerHTML=""; $("ofte").classList.add("hidden"); $("ofte").parentNode.classList.remove("aaben"); return; }
-    const paa=new Set(alle("vare").filter(v=>!v.taget).map(v=>norm(v.navn)));
+    const paa=new Set(varerPaa(aktiv()).filter(v=>!v.taget).map(v=>norm(v.navn)));
     const score=h=>{ const n=norm(h.navn); return n.startsWith(q)?3:n.split(" ").some(w=>w.startsWith(q))?2:0; }; // kun ord der STARTER med det skrevne
     const l=alle("historik").filter(h=>(h.n||0)>0&&!paa.has(norm(h.navn))&&norm(h.navn)!==q&&score(h)>0)
       .sort((a,b)=>score(b)-score(a)||(b.n||0)-(a.n||0)||(b.sidst||0)-(a.sidst||0)).slice(0,8);
@@ -875,9 +962,13 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
   function fletAlleFrys(){ const set=new Set(); for(const f of alle("frys")){ const k=f.skuffe+"|"+(f.enhed||"stk")+"|"+norm(f.navn); if(set.has(k)) continue; set.add(k); fletFrys(f); } }
   function lagerMin(navn){ const l=(laering().frys||{})[norm(navn)]; return (l&&l.min)||0; }
   function iFryserAntal(navn){ return alle("frys").filter(f=>norm(f.navn)===norm(navn)).reduce((a,f)=>a+(f.antal||0),0); }
+  // Hvilken seddel varen automatisk sættes på, når fast lager er under minimum (vælges pr. vare)
+  function lagerSeddel(navn){ const l=(laering().frys||{})[norm(navn)]; return (l&&l.seddel&&seddelFindes(l.seddel))?l.seddel:STD; }
+  const seddelValg=(id,sel)=>'<select id="'+id+'" aria-label="Seddel">'+sedler().map(s=>'<option value="'+esc(s.id)+'"'+(s.id===sel?" selected":"")+'>'+esc(s.navn)+'</option>').join("")+'</select>';
   function tjekLager(navn){ const m=lagerMin(navn); if(!m||iFryserAntal(navn)>=m) return false;
-    if(alle("vare").some(v=>!v.taget&&norm(v.navn)===norm(navn))) return false;
-    tilfoejVare(navn); toast(navn+" sat på sedlen – fast lager er "+tal(m)); return true; }
+    const sid=lagerSeddel(navn);
+    if(manglerPaa(navn,sid)) return false;
+    tilfoejVare(navn,1,false,sid); toast(navn+" sat på "+seddelNavn(sid)+" – fast lager er "+tal(m)); return true; }
   document.addEventListener("click",e=>{ const b=e.target.closest("[data-udsaet]"); if(!b) return; e.stopPropagation();
     const f=get(b.dataset.udsaet); if(!f) return; if(!f.lagtInd&&f.updated) f.lagtInd=f.updated;
     f.udloeb=addMdr(Math.max(udloeb(f),Date.now()),1); put(f); toast(f.navn+" udsat til "+datoKort(f.udloeb)); },true);
@@ -890,7 +981,7 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
     if(ny<=0){
       const gammel=Object.assign({},f); del(id);
       if(tjekLager(f.navn)) return;
-      const paaSeddel=alle("vare").some(v=>!v.taget&&norm(v.navn)===norm(f.navn));
+      const paaSeddel=manglerPaa(f.navn,aktiv());
       toast(helt?f.navn+" ("+tal(f.antal)+" "+flertal(f.enhed,f.antal)+") taget ud":f.navn+" er brugt op", paaSeddel?null:()=>{ tilfoejVare(f.navn); toast(f.navn+" sat på sedlen"); }, paaSeddel?null:"Sæt på sedlen", ()=>put(gammel));
       return;
     }
@@ -950,10 +1041,13 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
     const g0=gruppeFor(v.navn);
     aabenArk('<h2>Vare</h2><label class="felt">Navn<input type="text" id="rNavn" value="'+esc(v.navn)+'"></label>'+
       '<label class="felt">Varegruppe<select id="rGruppe">'+GRUPPER.map(g=>'<option value="'+g.id+'"'+(g.id===g0?" selected":"")+'>'+esc(g.navn)+'</option>').join("")+'</select></label>'+
+      (sedler().length>1?'<label class="felt">Seddel<select id="rSeddel">'+sedler().map(s=>'<option value="'+esc(s.id)+'"'+(s.id===seddelAf(v)?" selected":"")+'>'+esc(s.navn)+'</option>').join("")+'</select></label>':'')+
       '<div class="knapper"><button class="btn danger" id="rSlet">Slet</button><button class="btn primary" id="rGem">Gem</button></div>');
-    $("rGem").onclick=()=>{ const n=$("rNavn").value.trim(); if(n&&n!==v.navn){ v.navn=n;
-        const dub=alle("vare").find(x=>x.id!==v.id&&!x.taget&&!v.taget&&norm(x.navn)===norm(n));
-        if(dub){ del(v.id); toast(n+" stod allerede på sedlen – lagt sammen"); } else put(v); }
+    $("rGem").onclick=()=>{ const n=$("rNavn").value.trim()||v.navn; const nySid=$("rSeddel")?$("rSeddel").value:seddelAf(v);
+      if(n!==v.navn||nySid!==seddelAf(v)){ v.navn=n; if(nySid===STD) delete v.seddel; else v.seddel=nySid;
+        const dub=varerPaa(nySid).find(x=>x.id!==v.id&&!x.taget&&!v.taget&&norm(x.navn)===norm(n));
+        if(dub){ dub.antal=(dub.antal||1)+(v.antal||1); put(dub); del(v.id); toast(n+" stod allerede på "+seddelNavn(nySid)+" – lagt sammen"); }
+        else { put(v); if(nySid!==aktiv()) toast(n+" flyttet til "+seddelNavn(nySid)); } }
       const g=$("rGruppe").value; if(g!==gruppeFor(v.navn)) laer("gruppe",v.navn,{g}); else render(); lukArk(); };
     $("rSlet").onclick=()=>{ husk(v.navn); del(id); lukArk(); toast(v.navn+" slettet",()=>put(v)); };
   }
@@ -977,7 +1071,8 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
       '<label class="felt">Skuffe<select id="fSkuffe">'+opts+'</select></label>'+
       '<label class="felt">Søgeord – adskil med komma (fx is, dessert). Så findes varen, selvom ordet ikke står i navnet<input type="text" id="fSoeg" value="'+esc(soegeord(f.navn))+'" placeholder="is, dessert"></label>'+
       '<label class="felt">Fast lager – mindst (0 = ingen)<input type="number" id="fMin" value="'+lagerMin(f.navn)+'" min="0" step="any" inputmode="decimal"></label>'+
-      '<p class="muted" style="margin:4px 0 0">Kommer der færre i fryseren, sættes '+esc(f.navn)+' automatisk på sedlen.</p>'+
+      '<label class="felt">Sættes automatisk på seddel'+seddelValg("fMinSeddel",lagerSeddel(f.navn))+'</label>'+
+      '<p class="muted" style="margin:4px 0 0">Kommer der færre i fryseren, sættes '+esc(f.navn)+' automatisk på den valgte seddel.</p>'+
       '<div class="knapper"><button class="btn" id="fSeddel">Sæt på sedlen</button></div>'+
       '<div class="knapper"><button class="btn danger" id="fSlet">Slet</button><button class="btn primary" id="fGem">Gem</button></div>');
     $("fBill").onchange=async e=>{ const fil=e.target.files&&e.target.files[0]; if(!fil) return;
@@ -987,6 +1082,7 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
     const gemHoldbar=()=>{ const h=parseInt($("fHoldbar").value,10); if(h>0&&h!==holdbarMdr(f)){ f.holdbar=h; delete f.udloeb; laer("frys",f.navn,{holdbar:h}); } };
     $("fGem").onclick=()=>{ gemHoldbar(); const n=$("fNavn").value.trim(); if(n) f.navn=n; f.antal=parseFloat(String($("fAntal").value).replace(",","."))||0; f.enhed=$("fEnhed").value; f.skuffe=$("fSkuffe").value;
       const mi=Math.max(0,parseFloat(String($("fMin").value).replace(",","."))||0); if(mi!==lagerMin(f.navn)) laer("frys",f.navn,{min:mi});
+      const ms=$("fMinSeddel").value; if(ms!==lagerSeddel(f.navn)) laer("frys",f.navn,{seddel:ms});
       const so=$("fSoeg").value.trim(); if(so!==soegeord(f.navn)) laer("frys",f.navn,{soeg:so});
       if(f.antal<=0){ del(f.id); } else { put(f); const m=fletFrys(f); if(m) toast(m.navn+" er lagt sammen – nu "+tal(m.antal)+" "+flertal(m.enhed,m.antal)); } lukArk(); tjekLager(f.navn); };
     $("fSlet").onclick=()=>{ del(f.id); lukArk(); if(!tjekLager(f.navn)) toast(f.navn+" slettet",()=>put(f)); };
@@ -1020,6 +1116,7 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
   const VEJLEDNING=[
     ["🛒 Handlesedlen",["Skriv en vare i feltet øverst og tryk Tilføj. Appen foreslår varer, I tit køber.",
       "Varerne sorteres efter butikkens afdelinger (grønt, mejeri, frost …). Tryk på en vare for at rette navnet eller vælge en anden varegruppe.",
+      "Tryk + øverst for at lave flere sedler (fx Byggemarked). Skift mellem dem med fanerne eller ved at swipe sidelæns på sedlen. Tryk på en vare for at flytte den til en anden seddel.",
       "Sæt flueben, når varen er i kurven. „📋 Kopiér“ giver en liste, I kan sende til andre.",
       "„☑︎ Mest brugte“ viser de varer, I køber oftest. Sæt flueben ved dem, I mangler, og tryk „Sæt på sedlen“. Antallet vælges under ⚙︎.",
       "Er en vare på tilbud i Rema, Netto eller Brugsen, står butik og pris ved varen. Tryk for at se tilbuddet, eller „Ikke den“, hvis det er en forkert vare."]],
@@ -1028,7 +1125,7 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
       "📷 Scan læser stregkoden på en vare (på telefonen). Varer der er scannet, men ikke lagt i, vises øverst.",
       "Røde varer har ligget for længe (standard 6 måneder). Tryk „Udsæt 1 måned“ på varen, hvis den stadig er god.",
       "Søgeord: giv en vare ekstra ord, så den findes i søgningen, selvom ordet ikke står i navnet. Flere søgeord adskilles med komma, fx: is, dessert, lagkage.",
-      "Fast lager: kommer der færre end minimum i fryseren, sættes varen selv på sedlen.",
+      "Fast lager: kommer der færre end minimum i fryseren, sættes varen selv på sedlen. Du vælger pr. vare, hvilken seddel den skal på.",
       "🍽 Mad foreslår retter ud fra det, der ligger i fryseren – de gamle varer først.",
       "Har I taget noget ud ved en fejl, kan det lægges tilbage under „Taget ud for nylig“."]],
     ["🏷 Mine tilbud",["Personlige tilbud fra fx Netto-appen kan lægges ind med et billede – appen læser tilbuddene selv. Alle kan se dem, kun en administrator kan rette."]],
@@ -1058,8 +1155,16 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
         '<label class="toggle">Antal varer<select id="mestAntal">'+[0,10,15,20,25,30,40,50].map(n=>'<option value="'+n+'"'+(n===mestAntal()?' selected':'')+'>'+(n?n:'Skjul knappen')+'</option>').join("")+'</select></label></div>'+
       '<div class="card"><h2 style="font-size:16px">Fast lager</h2><p class="muted">Varer I altid vil have i fryseren. Kommer der færre end minimum, sættes de automatisk på sedlen.</p>'+
         Object.values(laering().frys||{}).filter(l=>l.min>0).sort((a,b)=>a.navn.localeCompare(b.navn,"da")).map(l=>{ const n=iFryserAntal(l.navn);
-          return '<div class="fvare'+(n<l.min?' gammel':'')+'"><div class="navn">'+esc(l.navn)+'<div class="muted">I fryseren: '+esc(tal(n))+' · mindst '+esc(tal(l.min))+'</div></div><button class="iconbtn" data-lagerslet="'+esc(l.navn)+'" aria-label="Fjern fast lager">✕</button></div>'; }).join("")+
-        '<div class="row" style="margin-top:10px"><input class="grow" type="text" id="lagerNavn" placeholder="Vare" list="forslag"><input type="number" id="lagerMin" value="1" min="1" step="any" inputmode="decimal" style="width:70px" aria-label="Mindst"><button class="btn small" id="lagerTilf">Tilføj</button></div></div>'+
+          const fler=sedler().length>1, ls=lagerSeddel(l.navn);
+          return '<div class="fvare'+(n<l.min?' gammel':'')+'"><div class="navn">'+esc(l.navn)+'<div class="muted">I fryseren: '+esc(tal(n))+' · mindst '+esc(tal(l.min))+(fler?'':' · på '+esc(seddelNavn(ls)))+'</div>'+
+            (fler?'<select data-lagerseddel="'+esc(l.navn)+'" style="min-height:38px;margin-top:4px;font-size:14px">'+sedler().map(s=>'<option value="'+esc(s.id)+'"'+(s.id===ls?" selected":"")+'>Sættes på '+esc(s.navn)+'</option>').join("")+'</select>':'')+
+            '</div><button class="iconbtn" data-lagerslet="'+esc(l.navn)+'" aria-label="Fjern fast lager">✕</button></div>'; }).join("")+
+        '<div class="row" style="margin-top:10px"><input class="grow" type="text" id="lagerNavn" placeholder="Vare" list="forslag"><input type="number" id="lagerMin" value="1" min="1" step="any" inputmode="decimal" style="width:70px" aria-label="Mindst"><button class="btn small" id="lagerTilf">Tilføj</button></div>'+
+        (sedler().length>1?'<label class="felt">Nye varer sættes på'+seddelValg("lagerNySeddel",aktiv())+'</label>':'')+'</div>'+
+      '<div class="card"><h2 style="font-size:16px">Sedler</h2><p class="muted">Tryk + øverst for en ny seddel. Swipe sidelæns på sedlen for at skifte mellem dem.</p>'+
+        sedler().map((x,i)=>'<div class="row" style="margin-top:8px"><input class="grow" type="text" data-sdnavn="'+esc(x.id)+'" value="'+esc(x.navn)+'">'+
+          (x.id===STD?'<span class="muted" style="width:96px;text-align:center;font-size:12px">Standard</span>':'<button class="iconbtn" data-sdop="'+esc(x.id)+'"'+(i<=1?" disabled":"")+' aria-label="Flyt op">↑</button><button class="iconbtn" data-sdslet="'+esc(x.id)+'" aria-label="Slet seddel">✕</button>')+'</div>').join("")+
+        '<div class="row" style="margin-top:10px"><input class="grow" type="text" id="nySeddelNavn" placeholder="Ny seddel, fx Byggemarked"><button class="btn small" id="tilfSeddel">Tilføj</button></div></div>'+
       '<div class="card"><h2 style="font-size:16px">Skuffer i fryseren</h2>'+sk.map((x,i)=>'<div class="row" style="margin-top:8px"><input class="grow" type="text" data-sknavn="'+esc(x.id)+'" value="'+esc(x.navn)+'">'+
         '<button class="iconbtn" data-skop="'+esc(x.id)+'"'+(i===0?" disabled":"")+' aria-label="Flyt op">↑</button><button class="iconbtn" data-skslet="'+esc(x.id)+'" aria-label="Slet">✕</button></div>').join("")+
       '<div class="row" style="margin-top:10px"><input class="grow" type="text" id="nySkuffe" placeholder="Ny skuffe"><button class="btn small" id="tilfSkuffe">Tilføj</button></div>'+
@@ -1077,10 +1182,22 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
     if($("husInfoBtn")) $("husInfoBtn").onclick=()=>$("husInfoTekst").classList.toggle("hidden");
     if(HA&&ADMIN) visHusstande();
     $("lagerTilf").onclick=()=>{ const n=$("lagerNavn").value.trim(), m=parseFloat(String($("lagerMin").value).replace(",","."))||0; if(!n||m<=0) return;
-      laer("frys",n,{min:m}); tjekLager(n); visIndst(); };
+      const ns=$("lagerNySeddel")?$("lagerNySeddel").value:STD;
+      laer("frys",n,{min:m,seddel:ns}); tjekLager(n); visIndst(); };
     document.querySelectorAll("[data-lagerslet]").forEach(b=>b.onclick=()=>{ laer("frys",b.dataset.lagerslet,{min:0}); visIndst(); });
+    document.querySelectorAll("[data-lagerseddel]").forEach(sl=>sl.onchange=()=>{ laer("frys",sl.dataset.lagerseddel,{seddel:sl.value}); toast(sl.dataset.lagerseddel+" sættes nu på "+seddelNavn(sl.value)); tjekLager(sl.dataset.lagerseddel); });
+    // sedler: omdøb (gemmes ved Færdig), flyt, slet, tilføj
+    $("tilfSeddel").onclick=()=>{ const n=$("nySeddelNavn").value.trim(); if(!n) return; nySeddel(n,false); visIndst(); };
+    document.querySelectorAll("[data-sdop]").forEach(btn=>btn.onclick=()=>{
+      const l=sedler().filter(x=>x.id!==STD); const i=l.findIndex(x=>x.id===btn.dataset.sdop); if(i<1) return;
+      l.forEach((x,j)=>{ x.orden=j; }); const t=l[i].orden; l[i].orden=l[i-1].orden; l[i-1].orden=t;
+      l.forEach(x=>{ const r=get(x.id); if(r&&r.orden!==x.orden){ r.orden=x.orden; put(r); } }); visIndst(); });
+    document.querySelectorAll("[data-sdslet]").forEach(btn=>btn.onclick=()=>{ sletSeddel(btn.dataset.sdslet); visIndst(); });
     $("skaermBtn").onclick=()=>{ location.href=location.pathname+"?skaerm="+(SKAERM?"fra":"fryser"); };
-    $("lukA").onclick=()=>{ document.querySelectorAll("[data-sknavn]").forEach(i=>{ const x=get(i.dataset.sknavn); const n=i.value.trim(); if(x&&n&&n!==x.navn){ x.navn=n; put(x); } }); lukArk(); };
+    $("lukA").onclick=()=>{ document.querySelectorAll("[data-sknavn]").forEach(i=>{ const x=get(i.dataset.sknavn); const n=i.value.trim(); if(x&&n&&n!==x.navn){ x.navn=n; put(x); } });
+      document.querySelectorAll("[data-sdnavn]").forEach(i=>{ const id=i.dataset.sdnavn, n=i.value.trim(); if(!n||n===seddelNavn(id)) return;
+        const r=get(id)||{id,kind:"seddel",orden:-1e9}; r.navn=n.slice(0,40); put(r); });
+      lukArk(); };
     document.querySelectorAll("[data-butik]").forEach(c=>c.onchange=()=>{ const s=indst(); s.butikker=Object.assign({rema:true,netto:true,brugsen:true},s.butikker||{}); s.butikker[c.dataset.butik]=c.checked; put(s); matchCache.clear(); render(); });
     $("tFrisk").onclick=()=>hentTilbud(true);
     $("mestAntal").onchange=e=>{ const s=indst(); s.mestBrugte=+e.target.value; put(s); render(); toast(s.mestBrugte?"Viser de "+s.mestBrugte+" mest brugte":"Knappen er skjult"); };
@@ -1212,14 +1329,14 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
 
   // ---------- kopiér handleseddel ----------
   $("kopierBtn").onclick=async()=>{
-    const l=alle("vare").filter(v=>!v.taget).sort((a,b)=>grIdx(gruppeFor(a.navn))-grIdx(gruppeFor(b.navn))||(a.oprettet||0)-(b.oprettet||0));
+    const l=varerPaa(aktiv()).filter(v=>!v.taget).sort((a,b)=>grIdx(gruppeFor(a.navn))-grIdx(gruppeFor(b.navn))||(a.oprettet||0)-(b.oprettet||0));
     if(!l.length){ toast("Sedlen er tom"); return; }
     const linjer=l.map(v=>"- "+((v.antal||1)>1?v.antal+" × ":"")+v.navn);
-    const tekst="Handleseddel\n"+linjer.join("\n");
+    const tekst=seddelNavn(aktiv())+"\n"+linjer.join("\n");
     let ok=false;
     try{ await navigator.clipboard.writeText(tekst); ok=true; }catch(e){}
     if(!ok){ try{ const ta=document.createElement("textarea"); ta.value=tekst; ta.setAttribute("readonly",""); ta.style.position="fixed"; ta.style.opacity="0"; document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0,tekst.length); ok=document.execCommand("copy"); ta.remove(); }catch(e){} }
-    toast(ok?"Handlesedlen er kopieret ("+l.length+" varer)":"Kunne ikke kopiere");
+    toast(ok?seddelNavn(aktiv())+" er kopieret ("+l.length+" varer)":"Kunne ikke kopiere");
   };
 
   // ---------- mine tilbud (personlige tilbud, fx Netto+) ----------
@@ -1515,7 +1632,7 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
       const fr=alle("frys").filter(f=>(f.antal||0)>0).sort((a,b)=>(erGammel(b)?1:0)-(erGammel(a)?1:0));
       if(!fr.length){ $("madStatus").textContent="Fryseren er tom – læg nogle varer i først."; return; }
       const linjer=fr.map(f=>"- "+f.navn+" ("+tal(f.antal)+" "+flertal(f.enhed,f.antal)+(erGammel(f)?", GAMMEL – skal bruges snart":"")+")").join("\n");
-      const seddel=alle("vare").filter(v=>!v.taget).map(v=>v.navn).join(", ")||"intet";
+      const seddel=varerPaa(aktiv()).filter(v=>!v.taget).map(v=>v.navn).join(", ")||"intet";
       const instr="Du er en hjælpsom dansk kok. Foreslå 3 forskellige aftensmadsretter til en dansk familie ud fra det, der ligger i fryseren. "+
         "Brug helst varer markeret GAMMEL. Hold det hverdagsagtigt og realistisk.\n\nI fryseren:\n"+linjer+"\n\nStår allerede på handlesedlen: "+seddel+
         "\n\nSvar KUN med en JSON-liste uden anden tekst, fx:\n"+
@@ -1533,7 +1650,7 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
           (fra?'<p class="muted" style="margin:4px 0">❄︎ Fra fryseren: '+esc(fra)+'</p>':'')+
           (m.length?'<p class="muted" style="margin:4px 0">🛒 Skal købes: '+esc(m.join(", "))+'</p><div class="knapper"><button class="btn primary" data-madseddel="'+i+'">Sæt på sedlen</button></div>':'<p class="muted" style="margin:4px 0">Alt er hjemme.</p>')+'</div>'; }).join("");
       document.querySelectorAll("[data-madseddel]").forEach(b=>b.onclick=()=>{ const m=(retter[+b.dataset.madseddel].mangler||[]).filter(Boolean);
-        let n=0; m.forEach(v=>{ if(!alle("vare").some(x=>!x.taget&&norm(x.navn)===norm(v))){ tilfoejVare(v); n++; } });
+        let n=0; m.forEach(v=>{ if(!manglerPaa(v,aktiv())){ tilfoejVare(v); n++; } });
         b.textContent="✓ "+n+" sat på sedlen"; b.disabled=true; });
     }catch(e){ if($("madStatus")) $("madStatus").textContent=e&&e.login?"Log ind først.":"Kunne ikke hente forslag lige nu. Prøv igen om lidt."; }
   }
@@ -1632,7 +1749,7 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
     }
   }
   // ---------- opdatering klar ----------
-  const APPVER="1.7.1";
+  const APPVER="1.8.0";
   $("verTekst").textContent="v"+APPVER;
   let nyVer="";
   async function tjekOpdatering(){
