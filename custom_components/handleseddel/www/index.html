@@ -622,7 +622,8 @@ body.skaerm #nySeddelBtn,body.skaerm #sedlerBar,body.fryserfane #nySeddelBtn,bod
     omraade.addEventListener("touchend",e=>{ if(x0==null) return; const t=e.changedTouches[0]; const dx=t.clientX-x0, dy=t.clientY-y0; x0=null;
       if(Math.abs(dx)<60||Math.abs(dx)<Math.abs(dy)*1.6||Date.now()-t0>800) return;
       const l=sedler().map(s=>s.id); if(l.length<2) return; const i=l.indexOf(aktiv());
-      const j=dx<0?i+1:i-1; if(j<0||j>=l.length){ toast(dx<0?"Det er den sidste seddel":"Det er den første seddel"); return; }
+      // Rundt i ring: efter den sidste kommer den første igen (og omvendt)
+      const j=((dx<0?i+1:i-1)+l.length)%l.length;
       skiftSeddel(l[j],dx<0?1:-1); },{passive:true});
   })();
 
@@ -1751,7 +1752,7 @@ body.skaerm #nySeddelBtn,body.skaerm #sedlerBar,body.fryserfane #nySeddelBtn,bod
     }
   }
   // ---------- opdatering klar ----------
-  const APPVER="1.8.1";
+  const APPVER="1.8.2";
   $("verTekst").textContent="v"+APPVER;
   let nyVer="";
   async function tjekOpdatering(){
