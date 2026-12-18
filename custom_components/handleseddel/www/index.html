@@ -226,7 +226,8 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
 body.skaerm #nySeddelBtn,body.skaerm #sedlerBar,body.fryserfane #nySeddelBtn,body.fryserfane #sedlerBar{display:none!important}
 #sedlerBar button{flex:0 0 auto;border:1px solid var(--line);background:#fff;border-radius:16px;padding:6px 12px;font-size:14px;font-weight:600;cursor:pointer;color:var(--muted);white-space:nowrap}
 #sedlerBar button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
-#sedlerBar .stal{font-weight:700;opacity:.8;margin-left:4px}
+#sedlerBar .stal{display:inline-block;min-width:20px;padding:1px 6px;margin-left:6px;border-radius:10px;background:var(--accent);color:#fff;font-size:12px;font-weight:700;line-height:16px;text-align:center}
+#sedlerBar button[aria-pressed=true] .stal{background:#fff;color:var(--accent)}
 @keyframes indV{from{transform:translateX(40px);opacity:.3}to{transform:none;opacity:1}}
 @keyframes indH{from{transform:translateX(-40px);opacity:.3}to{transform:none;opacity:1}}
 #seddelKort.fraH{animation:indV .18s ease-out}
@@ -581,7 +582,7 @@ body.skaerm #nySeddelBtn,body.skaerm #sedlerBar,body.fryserfane #nySeddelBtn,bod
     bar.classList.toggle("hidden",l.length<2);
     if(l.length<2){ bar.innerHTML=""; return; }
     const html=l.map(s=>{ const n=varerPaa(s.id).filter(v=>!v.taget).length;
-      return '<button role="tab" data-sdvis="'+esc(s.id)+'" aria-pressed="'+(s.id===a)+'">'+esc(s.navn)+(n?'<span class="stal">'+n+'</span>':'')+'</button>'; }).join("");
+      return '<button role="tab" data-sdvis="'+esc(s.id)+'" aria-pressed="'+(s.id===a)+'">'+esc(s.navn)+(n?'<span class="stal" aria-label="'+n+' varer">'+n+'</span>':'')+'</button>'; }).join("");
     if(bar.innerHTML!==html){ bar.innerHTML=html; const b=bar.querySelector('[aria-pressed="true"]'); if(b) try{ b.scrollIntoView({inline:"nearest",block:"nearest"}); }catch(e){} }
   }
   function skiftSeddel(id,retning){
@@ -614,8 +615,9 @@ body.skaerm #nySeddelBtn,body.skaerm #sedlerBar,body.fryserfane #nySeddelBtn,bod
   // Swipe sidelæns på sedlen: til venstre = næste seddel, til højre = forrige
   (function(){
     let x0=null,y0=0,t0=0;
-    const omraade=$("v-seddel");
-    omraade.addEventListener("touchstart",e=>{ if(e.touches.length!==1||e.target.closest("input,select,textarea,#sedlerBar")){ x0=null; return; }
+    // Hele siden: virker kun på Seddel-fanen og ikke når et ark (fx Indstillinger) er åbent
+    const omraade=document;
+    omraade.addEventListener("touchstart",e=>{ if(e.touches.length!==1||fane!=="seddel"||document.body.classList.contains("skaerm")||!$("arkLag").classList.contains("hidden")||!$("nytPop").classList.contains("hidden")||e.target.closest("input,select,textarea,#sedlerBar,.ark")){ x0=null; return; }
       x0=e.touches[0].clientX; y0=e.touches[0].clientY; t0=Date.now(); },{passive:true});
     omraade.addEventListener("touchend",e=>{ if(x0==null) return; const t=e.changedTouches[0]; const dx=t.clientX-x0, dy=t.clientY-y0; x0=null;
       if(Math.abs(dx)<60||Math.abs(dx)<Math.abs(dy)*1.6||Date.now()-t0>800) return;
@@ -1749,7 +1751,7 @@ body.skaerm #nySeddelBtn,body.skaerm #sedlerBar,body.fryserfane #nySeddelBtn,bod
     }
   }
   // ---------- opdatering klar ----------
-  const APPVER="1.8.0";
+  const APPVER="1.8.1";
   $("verTekst").textContent="v"+APPVER;
   let nyVer="";
   async function tjekOpdatering(){
