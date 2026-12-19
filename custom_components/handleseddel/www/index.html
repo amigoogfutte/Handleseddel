@@ -223,6 +223,8 @@ body.skaerm .hjul .omgang + .fvare{border-top:none}
 .topknapper{display:flex}
 #sedlerBar{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 0 6px;-webkit-overflow-scrolling:touch}
 #sedlerBar::-webkit-scrollbar{display:none}
+html,body{overflow-x:hidden}
+#v-seddel{touch-action:pan-y}
 body.skaerm #nySeddelBtn,body.skaerm #sedlerBar,body.fryserfane #nySeddelBtn,body.fryserfane #sedlerBar{display:none!important}
 #sedlerBar button{flex:0 0 auto;border:1px solid var(--line);background:#fff;border-radius:16px;padding:6px 12px;font-size:14px;font-weight:600;cursor:pointer;color:var(--muted);white-space:nowrap}
 #sedlerBar button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
@@ -611,20 +613,51 @@ body.skaerm #nySeddelBtn,body.skaerm #sedlerBar,body.fryserfane #nySeddelBtn,bod
     setTimeout(()=>{ const i=$("nsNavn"); if(i) i.focus(); },80);
   };
   document.addEventListener("click",e=>{ const b=e.target.closest("[data-sdvis]"); if(!b) return;
-    const l=sedler().map(x=>x.id); skiftSeddel(b.dataset.sdvis,l.indexOf(b.dataset.sdvis)-l.indexOf(aktiv())); });
-  // Swipe sidelæns på sedlen: til venstre = næste seddel, til højre = forrige
-  (function(){
-    let x0=null,y0=0,t0=0;
-    // Hele siden: virker kun på Seddel-fanen og ikke når et ark (fx Indstillinger) er åbent
-    const omraade=document;
-    omraade.addEventListener("touchstart",e=>{ if(e.touches.length!==1||fane!=="seddel"||document.body.classList.contains("skaerm")||!$("arkLag").classList.contains("hidden")||!$("nytPop").classList.contains("hidden")||e.target.closest("input,select,textarea,#sedlerBar,.ark")){ x0=null; return; }
-      x0=e.touches[0].clientX; y0=e.touches[0].clientY; t0=Date.now(); },{passive:true});
-    omraade.addEventListener("touchend",e=>{ if(x0==null) return; const t=e.changedTouches[0]; const dx=t.clientX-x0, dy=t.clientY-y0; x0=null;
-      if(Math.abs(dx)<60||Math.abs(dx)<Math.abs(dy)*1.6||Date.now()-t0>800) return;
-      const l=sedler().map(s=>s.id); if(l.length<2) return; const i=l.indexOf(aktiv());
-      // Rundt i ring: efter den sidste kommer den første igen (og omvendt)
-      const j=((dx<0?i+1:i-1)+l.length)%l.length;
-      skiftSeddel(l[j],dx<0?1:-1); },{passive:true});
+    const l=sedler().map(x=>x.id); const r=l.indexOf(b.dataset.sdvis)-l.indexOf(aktiv()); if(r) glidSeddel(r>0?1:-1,b.dataset.sdvis); });
+  // Swipe sidelæns: sedlen følger fingeren, og nabo-sedlen glider ind fra den anden side (rundt i ring)
+  const glidSeddel=(function(){
+    const sek=()=>$("v-seddel");
+    let x0=null,y0=0,t0=0,laast=null,dx=0,spoeg=null,spoegRet=0,spoegId=null,travl=false;
+    const B=()=>sek().offsetWidth||window.innerWidth;
+    const naboId=ret=>{ const l=sedler().map(s=>s.id); const i=l.indexOf(aktiv()); return l[((i+(ret>0?1:-1))%l.length+l.length)%l.length]; };
+    // Byg et "billede" af nabo-sedlen: tegn den kort, kopiér, og tegn den rigtige igen (ses aldrig på skærmen)
+    function lavSpoeg(ret,id){
+      fjernSpoeg(); const el=sek(), gl=AKTIV;
+      id=id||naboId(ret); AKTIV=id; renderSeddel(); const k=el.cloneNode(true); AKTIV=gl; renderSeddel();
+      // id'erne beholdes, så kopien ser ens ud (CSS bruger id'er); den rigtige seddel ligger først og findes stadig af appen
+      k.setAttribute("aria-hidden","true");
+      const far=el.parentNode; if(getComputedStyle(far).position==="static") far.style.position="relative";
+      Object.assign(k.style,{position:"absolute",top:el.offsetTop+"px",left:el.offsetLeft+"px",width:el.offsetWidth+"px",pointerEvents:"none",margin:"0"});
+      far.insertBefore(k,el.nextSibling); spoeg=k; spoegRet=ret; spoegId=id;
+    }
+    function fjernSpoeg(){ if(spoeg&&spoeg.parentNode) spoeg.parentNode.removeChild(spoeg); spoeg=null; spoegRet=0; spoegId=null; }
+    function saet(x,anim){ const el=sek(), b=B(), tr=anim?"transform .22s ease-out":"none";
+      el.style.transition=tr; el.style.transform=x?"translateX("+x+"px)":"";
+      if(spoeg){ spoeg.style.transition=tr; spoeg.style.transform="translateX("+(x+(spoegRet>0?b:-b))+"px)"; } }
+    // ret>0: næste seddel (den nuværende går ud til venstre), ret<0: forrige (den nuværende går ud til højre)
+    function glid(ret,id){
+      if(travl) return; const l=sedler(); if(l.length<2) return;
+      id=id||naboId(ret); if(id===aktiv()) return;
+      travl=true; if(!spoeg||spoegRet!==ret||spoegId!==id){ lavSpoeg(ret,id); saet(dx,false); }
+      void sek().offsetWidth;
+      saet(ret>0?-B():B(),true);
+      setTimeout(()=>{ fjernSpoeg(); skiftSeddel(id,0); saet(0,false); dx=0; travl=false; },230);
+    }
+    document.addEventListener("touchstart",e=>{ if(travl||e.touches.length!==1||fane!=="seddel"||sedler().length<2||document.body.classList.contains("skaerm")||!$("arkLag").classList.contains("hidden")||!$("nytPop").classList.contains("hidden")||e.target.closest("input,select,textarea,#sedlerBar,.ark")){ x0=null; return; }
+      x0=e.touches[0].clientX; y0=e.touches[0].clientY; t0=Date.now(); laast=null; dx=0; },{passive:true});
+    document.addEventListener("touchmove",e=>{ if(x0==null) return; const t=e.touches[0]; const ddx=t.clientX-x0, ddy=t.clientY-y0;
+      if(laast===null){ if(Math.abs(ddx)<10&&Math.abs(ddy)<10) return; laast=Math.abs(ddx)>Math.abs(ddy)*1.2?"x":"y"; if(laast==="x"){ const a=document.activeElement; if(a&&a.blur) a.blur(); } }
+      if(laast!=="x") return;
+      e.preventDefault(); dx=ddx;
+      const ret=dx<0?1:-1; if(dx!==0&&spoegRet!==ret) lavSpoeg(ret);
+      saet(dx,false); },{passive:false});
+    function slip(e){ if(x0==null) return; x0=null; if(laast!=="x"){ laast=null; return; } laast=null;
+      const v=Math.abs(dx)/Math.max(1,Date.now()-t0);
+      if(Math.abs(dx)>B()*0.28||(Math.abs(dx)>40&&v>0.5)) glid(dx<0?1:-1);
+      else { saet(0,true); setTimeout(()=>{ if(!travl){ fjernSpoeg(); sek().style.transition=""; } },230); dx=0; } }
+    document.addEventListener("touchend",slip,{passive:true});
+    document.addEventListener("touchcancel",slip,{passive:true});
+    return glid;
   })();
 
   // ---------- varegrupper: sedlen sorteres efter butikkens afdelinger ----------
@@ -1752,7 +1785,7 @@ body.skaerm #nySeddelBtn,body.skaerm #sedlerBar,body.fryserfane #nySeddelBtn,bod
     }
   }
   // ---------- opdatering klar ----------
-  const APPVER="1.8.2";
+  const APPVER="1.9.0";
   $("verTekst").textContent="v"+APPVER;
   let nyVer="";
   async function tjekOpdatering(){
