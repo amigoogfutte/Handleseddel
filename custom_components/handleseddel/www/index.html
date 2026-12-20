@@ -235,6 +235,9 @@ body.skaerm #nySeddelBtn,body.skaerm #sedlerBar,body.fryserfane #nySeddelBtn,bod
 #seddelKort.fraH{animation:indV .18s ease-out}
 #seddelKort.fraV{animation:indH .18s ease-out}
 .seddelnavn{font-size:11px;font-weight:700;color:var(--accent);background:var(--accent-soft);border-radius:8px;padding:2px 7px;margin-left:6px}
+#frysRaekke{flex-wrap:wrap}
+#frysRaekke .grow{flex:1 1 100%}
+#frysRaekke .btn{flex:1 1 0}
 /* Tilbudsavis */
 .avisfaner{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 0}
 .avisfaner::-webkit-scrollbar{display:none}
@@ -294,7 +297,7 @@ body.skaerm #nySeddelBtn,body.skaerm #sedlerBar,body.fryserfane #nySeddelBtn,bod
       <form id="mangelForm" autocomplete="off"><input type="text" id="mangelInput" placeholder="Mangler noget? Skriv det på sedlen …" list="forslag" style="flex:1"><button class="btn primary">På sedlen</button></form>
       <div class="ur" id="skaermInfo"></div>
     </div>
-    <div class="add"><div class="row"><div class="grow acwrap"><input type="search" id="frysSoeg" placeholder="Søg i fryseren …" style="width:100%"></div><button class="btn" id="madBtn" aria-label="Madforslag">🍽 Mad</button><button class="btn primary" id="scanBtn" aria-label="Scan stregkode">📷 Scan</button></div></div>
+    <div class="add"><div class="row" id="frysRaekke"><div class="grow acwrap"><input type="search" id="frysSoeg" placeholder="Søg i fryseren …" style="width:100%;padding-right:44px"></div><button class="btn" id="madBtn" aria-label="Madforslag">🍽 Mad</button><button class="btn" id="laegIBtn" aria-label="Læg vare i fryseren">＋ Læg i</button><button class="btn primary" id="scanBtn" aria-label="Scan stregkode">📷 Scan</button></div></div>
     <div id="skuffer"></div>
     <div class="card hidden" id="scannetKort">
       <h2>Scannet, men ikke lagt i</h2>
@@ -1000,6 +1003,32 @@ body.skaerm #nySeddelBtn,body.skaerm #sedlerBar,body.fryserfane #nySeddelBtn,bod
     else put({id:newId("f"),kind:"frys",navn,antal,enhed,skuffe:sk,lagtInd:Date.now()});
     toast(navn+" lagt i fryseren");
   });
+  // ---------- læg en vare i fryseren uden at scanne ----------
+  function laegIFryser(navn,antal,enhed,sk){
+    laer("frys",navn,{enhed,skuffe:sk});
+    const findes=!vejes(enhed)&&alle("frys").find(x=>x.skuffe===sk&&norm(x.navn)===norm(navn)&&(x.enhed||"stk")===enhed);
+    if(findes){ findes.antal=(findes.antal||0)+antal; findes.lagtInd=Date.now(); delete findes.udloeb; put(findes); }
+    else put({id:newId("f"),kind:"frys",navn,antal,enhed,skuffe:sk,lagtInd:Date.now()});
+  }
+  function visLaegI(){
+    const sk=skuffer(); if(!sk.length){ toast("Opret først en kurv under ⚙︎"); return; }
+    aabenArk('<h2>Læg vare i fryseren</h2><form id="liForm" autocomplete="off">'+
+      '<label class="felt">Vare<input type="text" id="liNavn" list="forslag" placeholder="fx Flæskesteg" required></label>'+
+      '<div style="display:flex;gap:8px"><label class="felt" style="flex:1">Antal<input type="number" id="liAntal" value="1" min="0" step="any" inputmode="decimal"></label>'+
+      '<label class="felt" style="flex:1">Enhed<select id="liEnhed">'+enhedValg("stk")+'</select></label></div>'+
+      '<label class="felt">Kurv<select id="liKurv">'+sk.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.navn)+'</option>').join("")+'</select></label>'+
+      '<div class="knapper"><button type="button" class="btn" id="liAnnuller">Annullér</button><button class="btn primary">Læg i</button></div></form>');
+    $("liAnnuller").onclick=lukArk;
+    // Kendt vare: samme enhed og kurv som sidst (antal starter altid på 1)
+    $("liNavn").oninput=e=>{ const n=norm(e.target.value); const x=(laering().frys||{})[n]||alle("frys").find(r=>norm(r.navn)===n);
+      if(!x) return; if(x.enhed) $("liEnhed").value=x.enhed; if(x.skuffe&&sk.some(s=>s.id===x.skuffe)) $("liKurv").value=x.skuffe; };
+    $("liForm").onsubmit=e=>{ e.preventDefault(); const navn=$("liNavn").value.trim(); if(!navn) return;
+      const antal=parseFloat(String($("liAntal").value).replace(",","."))||1;
+      const enhed=$("liEnhed").value||"stk", kurv=$("liKurv").value;
+      laegIFryser(navn,antal,enhed,kurv); lukArk(); toast(navn+" lagt i "+(get(kurv)?get(kurv).navn.toLowerCase():"fryseren")); };
+    setTimeout(()=>{ const i=$("liNavn"); if(i) i.focus(); },80);
+  }
+  $("laegIBtn").onclick=visLaegI;
   // ---------- holdbarhed: varer markeres røde, når de har ligget for længe (standard 6 måneder) ----------
   function holdbarMdr(f){ const l=(laering().frys||{})[norm(f.navn)]; return f.holdbar||(l&&l.holdbar)||6; }
   function addMdr(t,m){ const d=new Date(t); d.setMonth(d.getMonth()+m); return d.getTime(); }
@@ -1109,10 +1138,11 @@ body.skaerm #nySeddelBtn,body.skaerm #sedlerBar,body.fryserfane #nySeddelBtn,bod
     const knap=(k,n)=>'<button class="avisfane" data-avisbutik="'+k+'" aria-pressed="'+(avisButik===k)+'">'+n+'</button>';
     aabenArk('<h2>Tilbudsavis</h2><p class="muted" id="avisAntal"></p>'+
       '<div class="avisfaner">'+knap("alle","Alle")+Object.keys(BUTIKKER).filter(k=>b[k]!==false).map(k=>knap(k,BUTIKKER[k])).join("")+(mineTilbud().length?knap("mine","★ Mine"):"")+'</div>'+
-      '<input type="search" id="avisSoeg" placeholder="Søg i tilbud …" value="'+esc(avisSoeg)+'" style="width:100%;margin-top:8px">'+
+      '<div class="acwrap" style="margin-top:8px"><input type="search" id="avisSoeg" placeholder="Søg i tilbud …" value="'+esc(avisSoeg)+'" style="width:100%;padding-right:44px"></div>'+
       '<div id="avisListe"></div>');
     avisVis=80; avisListe();
     $("avisSoeg").oninput=e=>{ avisSoeg=e.target.value; avisVis=80; avisListe(); };
+    rydKnap($("avisSoeg"),()=>{ avisSoeg=""; avisVis=80; avisListe(); })();
     document.querySelectorAll("[data-avisbutik]").forEach(k=>k.onclick=()=>{ avisButik=k.dataset.avisbutik;
       document.querySelectorAll("[data-avisbutik]").forEach(x=>x.setAttribute("aria-pressed",x===k)); avisVis=80; avisListe(); $("ark").scrollTop=0; });
   }
@@ -1245,6 +1275,7 @@ body.skaerm #nySeddelBtn,body.skaerm #sedlerBar,body.fryserfane #nySeddelBtn,bod
     ["❄︎ Fryseren",["Varerne ligger i kurve (Øverste kurv, Bund, Til højre). Brug − og + til at tage ud og lægge i.",
       "Tryk på varens navn for at rette antal, enhed, kurv, holdbarhed, fast lager, søgeord og billede.",
       "📷 Scan læser stregkoden på en vare (på telefonen). Varer der er scannet, men ikke lagt i, vises øverst.",
+      "＋ Læg i: skriv en vare, vælg antal, enhed og kurv, og læg den i fryseren uden at scanne.",
       "Røde varer har ligget for længe (standard 6 måneder). Tryk „Udsæt 1 måned“ på varen, hvis den stadig er god.",
       "Søgeord: giv en vare ekstra ord, så den findes i søgningen, selvom ordet ikke står i navnet. Flere søgeord adskilles med komma, fx: is, dessert, lagkage.",
       "Fast lager: kommer der færre end minimum i fryseren, sættes varen selv på sedlen. Du vælger pr. vare, hvilken seddel den skal på.",
@@ -1872,7 +1903,7 @@ body.skaerm #nySeddelBtn,body.skaerm #sedlerBar,body.fryserfane #nySeddelBtn,bod
     }
   }
   // ---------- opdatering klar ----------
-  const APPVER="1.10.0";
+  const APPVER="1.11.0";
   $("verTekst").textContent="v"+APPVER;
   let nyVer="";
   async function tjekOpdatering(){
