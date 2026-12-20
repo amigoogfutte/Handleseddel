@@ -235,6 +235,24 @@ body.skaerm #nySeddelBtn,body.skaerm #sedlerBar,body.fryserfane #nySeddelBtn,bod
 #seddelKort.fraH{animation:indV .18s ease-out}
 #seddelKort.fraV{animation:indH .18s ease-out}
 .seddelnavn{font-size:11px;font-weight:700;color:var(--accent);background:var(--accent-soft);border-radius:8px;padding:2px 7px;margin-left:6px}
+/* Tilbudsavis */
+.avisfaner{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 0}
+.avisfaner::-webkit-scrollbar{display:none}
+.avisfane{flex:0 0 auto;border:1px solid var(--line);background:#fff;border-radius:16px;padding:7px 13px;font-size:14px;font-weight:600;cursor:pointer;color:var(--muted);white-space:nowrap}
+.avisfane[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+.avisvare{cursor:pointer}
+.avisingen{width:64px;height:64px;flex:0 0 auto;border-radius:8px;background:var(--soft);display:flex;align-items:center;justify-content:center;font-size:26px}
+.paaseddel{color:#1F7A3A;font-weight:700}
+#avisPop{position:fixed;inset:0;z-index:25;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:20px}
+#avisPop.hidden{display:none}
+#avisBoks{background:var(--bg);border-radius:18px;padding:18px;width:100%;max-width:420px;max-height:88vh;overflow:auto;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+#avisBoks .felt{display:flex;flex-direction:column;gap:6px;margin-top:12px;font-size:14px;color:var(--muted);font-weight:500}
+#avisBoks .knapper{display:flex;gap:8px;margin-top:16px}
+#avisBoks .knapper .btn{flex:1}
+.avisbill{display:block;width:100%;max-height:200px;object-fit:contain;background:#fff;border-radius:12px;margin-bottom:10px}
+.avisantal{display:flex;align-items:center;justify-content:center;gap:22px;margin-top:16px}
+.avisantal span{font-size:26px;font-weight:750;min-width:40px;text-align:center}
+.avisantal .rund:disabled{opacity:.35;cursor:default}
 </style>
 </head>
 <body>
@@ -266,7 +284,7 @@ body.skaerm #nySeddelBtn,body.skaerm #sedlerBar,body.fryserfane #nySeddelBtn,bod
       <div class="sekhead"><h2 id="kurvTitel">I kurven</h2><button class="btn small" id="rydBtn">Ryd</button></div>
       <div id="kurvListe"></div>
     </div>
-    <div class="knapper" style="display:flex;margin-top:8px"><button class="btn" id="mineBtn" style="flex:1">★ Mine tilbud</button></div>
+    <div class="knapper" style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="avisBtn" style="flex:1">📰 Tilbudsavis</button><button class="btn" id="mineBtn" style="flex:1">★ Mine tilbud</button></div>
     <p class="muted" id="tilbudInfo" style="padding:4px 4px 0"></p>
   </section>
 
@@ -302,6 +320,7 @@ body.skaerm #nySeddelBtn,body.skaerm #sedlerBar,body.fryserfane #nySeddelBtn,bod
 </nav>
 
 <div id="arkLag" class="hidden"><div class="skygge" id="skygge"></div><div class="ark" id="ark"></div></div>
+<div id="avisPop" class="hidden" role="dialog" aria-modal="true"><div id="avisBoks"></div></div>
 <div id="toast" class="hidden"></div>
 <div id="storBill" class="hidden"><img id="storBillImg" alt=""><button id="storBillLuk" class="arkluk" aria-label="Luk">✕</button></div>
 <img id="hoverBill" class="hidden" alt="">
@@ -1059,6 +1078,72 @@ body.skaerm #nySeddelBtn,body.skaerm #sedlerBar,body.fryserfane #nySeddelBtn,bod
     });
     const nb=$("nulstil"); if(nb) nb.onclick=()=>{ const r=get("udeluk"); if(r&&r.ord){ delete r.ord[norm(v.navn)]; put(r); matchCache.clear(); } visTilbud(vid); };
   }
+  // ---------- tilbudsavis: se alle tilbud, tryk på en vare og vælg antal ----------
+  let avisButik="alle", avisSoeg="", avisVis=80;
+  function avisTilbud(){
+    const nu=Date.now(), b=indst().butikker||{};
+    let l=tilbud.filter(t=>b[t.butik]!==false&&(!t.til||Date.parse(t.til.replace(/\+0000$/,"Z"))>nu));
+    l=l.concat(mineTilbud());
+    if(avisButik==="mine") l=l.filter(t=>t.egen); else if(avisButik!=="alle") l=l.filter(t=>t.butik===avisButik);
+    const tk=ord(avisSoeg); if(tk.length) l=l.filter(t=>passer(tk,t.titel+" "+(t.tekst||"")));
+    return l.map(t=>({t,g:gruppeFor(t.titel)})).sort((a,b)=>grIdx(a.g)-grIdx(b.g)||(a.t.titel||"").localeCompare(b.t.titel||"","da")||(a.t.pris??1e9)-(b.t.pris??1e9));
+  }
+  function avisKortHtml(t){
+    const paa=paaSedlen(t.titel,t.kort);
+    return '<div class="tilbud avisvare" data-avis="'+esc(t.id)+'">'+(t.billede?'<img loading="lazy" src="'+esc(t.billede)+'" alt="">':'<div class="avisingen">🏷</div>')+
+      '<div class="t"><span class="butik c-'+(BUTIKKER[t.butik]?t.butik:"anden")+'">'+esc(butikNavn(t))+(t.egen?'<span class="egen">Mit tilbud</span>':'')+'</span><b>'+esc(t.titel)+'</b>'+
+      '<span class="muted">'+esc(periode(t))+(paa?' · <span class="paaseddel">✓ På sedlen</span>':'')+'</span></div>'+
+      '<div style="text-align:right"><div class="pris">'+esc(kr(t.pris))+'</div>'+(t.foer?'<div class="muted" style="text-decoration:line-through">'+esc(kr(t.foer))+'</div>':'')+'</div></div>';
+  }
+  function avisListe(){
+    const l=avisTilbud(); let h="", sid=null;
+    l.slice(0,avisVis).forEach(({t,g})=>{ if(g!==sid){ h+='<div class="gruppehead">'+esc(GRUPPER[grIdx(g)].navn)+'</div>'; sid=g; } h+=avisKortHtml(t); });
+    if(!l.length) h='<div class="tom">'+(tilbud.length?"Ingen tilbud matcher.":"Tilbuddene er ikke hentet endnu.")+'</div>';
+    if(l.length>avisVis) h+='<div class="knapper"><button class="btn" id="avisFlere">Vis flere ('+(l.length-avisVis)+' tilbage)</button></div>';
+    $("avisListe").innerHTML=h; $("avisAntal").textContent=l.length+" tilbud";
+    const f=$("avisFlere"); if(f) f.onclick=()=>{ avisVis+=80; avisListe(); };
+  }
+  function visAvis(){
+    hentTilbud();
+    const b=indst().butikker||{};
+    const knap=(k,n)=>'<button class="avisfane" data-avisbutik="'+k+'" aria-pressed="'+(avisButik===k)+'">'+n+'</button>';
+    aabenArk('<h2>Tilbudsavis</h2><p class="muted" id="avisAntal"></p>'+
+      '<div class="avisfaner">'+knap("alle","Alle")+Object.keys(BUTIKKER).filter(k=>b[k]!==false).map(k=>knap(k,BUTIKKER[k])).join("")+(mineTilbud().length?knap("mine","★ Mine"):"")+'</div>'+
+      '<input type="search" id="avisSoeg" placeholder="Søg i tilbud …" value="'+esc(avisSoeg)+'" style="width:100%;margin-top:8px">'+
+      '<div id="avisListe"></div>');
+    avisVis=80; avisListe();
+    $("avisSoeg").oninput=e=>{ avisSoeg=e.target.value; avisVis=80; avisListe(); };
+    document.querySelectorAll("[data-avisbutik]").forEach(k=>k.onclick=()=>{ avisButik=k.dataset.avisbutik;
+      document.querySelectorAll("[data-avisbutik]").forEach(x=>x.setAttribute("aria-pressed",x===k)); avisVis=80; avisListe(); $("ark").scrollTop=0; });
+  }
+  // Tryk på en vare i avisen: vælg antal (og seddel), tilføj – eller annullér
+  function avisValg(id){
+    const t=tilbud.find(x=>x.id===id)||mineTilbud().find(x=>x.id===id); if(!t) return;
+    const l=sedler(); let n=1;
+    const pop=$("avisPop");
+    $("avisBoks").innerHTML=(t.billede?'<img src="'+esc(t.billede)+'" alt="" class="avisbill">':'')+
+      '<div class="butik c-'+(BUTIKKER[t.butik]?t.butik:"anden")+'" style="font-size:12px;font-weight:700;text-transform:uppercase">'+esc(butikNavn(t))+' · '+esc(kr(t.pris))+'</div>'+
+      '<label class="felt">Navn på sedlen<input type="text" id="avisNavn" value="'+esc(t.titel)+'" maxlength="80"></label>'+
+      (l.length>1?'<label class="felt">Seddel<select id="avisSeddel">'+l.map(s=>'<option value="'+esc(s.id)+'"'+(s.id===aktiv()?" selected":"")+'>'+esc(s.navn)+'</option>').join("")+'</select></label>':'')+
+      '<div class="avisantal"><button class="rund" id="avisMinus" aria-label="Færre" disabled>−</button><span id="avisN">1</span><button class="rund plus" id="avisPlus" aria-label="Flere">+</button></div>'+
+      '<div class="knapper"><button class="btn" id="avisAnnuller">Annullér</button><button class="btn primary" id="avisTilfoej">Tilføj</button></div>';
+    const vis=()=>{ $("avisN").textContent=n; $("avisMinus").disabled=n<=1; };
+    $("avisMinus").onclick=()=>{ if(n>1){ n--; vis(); } };
+    $("avisPlus").onclick=()=>{ n++; vis(); };
+    const luk=()=>pop.classList.add("hidden");
+    $("avisAnnuller").onclick=luk;
+    pop.onclick=e=>{ if(e.target===pop) luk(); };
+    $("avisTilfoej").onclick=()=>{
+      const navn=$("avisNavn").value.trim(); if(!navn) return;
+      const s=$("avisSeddel"), sid=s?s.value:aktiv();
+      const foer=varerPaa(sid).some(v=>!v.taget&&norm(v.navn)===norm(navn));
+      tilfoejVare(navn,n,false,sid); luk();
+      if(!foer) toast(navn+(n>1?" ("+n+" stk.)":"")+" sat på "+seddelNavn(sid));
+      if($("avisListe")) avisListe();
+    };
+    pop.classList.remove("hidden");
+  }
+  document.addEventListener("click",e=>{ const a=e.target.closest("[data-avis]"); if(!a) return; avisValg(a.dataset.avis); });
   function visFrysFor(vid){
     const v=get(vid); if(!v) return; const fr=frysFor(v.navn);
     const skjult=frysUdelukFor(v.navn).size;
@@ -1155,7 +1240,8 @@ body.skaerm #nySeddelBtn,body.skaerm #sedlerBar,body.fryserfane #nySeddelBtn,bod
       "Tryk + øverst for at lave flere sedler (fx Byggemarked). Skift mellem dem med fanerne eller ved at swipe sidelæns på sedlen. Tryk på en vare for at flytte den til en anden seddel.",
       "Sæt flueben, når varen er i kurven. „📋 Kopiér“ giver en liste, I kan sende til andre.",
       "„☑︎ Mest brugte“ viser de varer, I køber oftest. Sæt flueben ved dem, I mangler, og tryk „Sæt på sedlen“. Antallet vælges under ⚙︎.",
-      "Er en vare på tilbud i Rema, Netto eller Brugsen, står butik og pris ved varen. Tryk for at se tilbuddet, eller „Ikke den“, hvis det er en forkert vare."]],
+      "Er en vare på tilbud i Rema, Netto eller Brugsen, står butik og pris ved varen. Tryk for at se tilbuddet, eller „Ikke den“, hvis det er en forkert vare.",
+      "„📰 Tilbudsavis“ viser alle ugens tilbud, sorteret i varegrupper. Tryk på en vare, vælg antal med − og +, og tryk „Tilføj“ – eller „Annullér“."]],
     ["❄︎ Fryseren",["Varerne ligger i kurve (Øverste kurv, Bund, Til højre). Brug − og + til at tage ud og lægge i.",
       "Tryk på varens navn for at rette antal, enhed, kurv, holdbarhed, fast lager, søgeord og billede.",
       "📷 Scan læser stregkoden på en vare (på telefonen). Varer der er scannet, men ikke lagt i, vises øverst.",
@@ -1439,6 +1525,7 @@ body.skaerm #nySeddelBtn,body.skaerm #sedlerBar,body.fryserfane #nySeddelBtn,bod
     document.querySelectorAll("[data-mslet]").forEach(b=>b.onclick=()=>{ const m=get(b.dataset.mslet); del(b.dataset.mslet); visMine(); if(m) toast(m.navn+" slettet",()=>put(m)); });
   }
   $("mineBtn").onclick=visMine;
+  $("avisBtn").onclick=visAvis;
   // ryd egne tilbud, der er udløbet for mere end 14 dage siden
   function rydGamleMine(){ const g=Date.now()-14*24*3600*1000; alle("mittilbud").forEach(m=>{ const t=m.til&&slutAfDag(m.til); if(t&&t.getTime()<g) del(m.id); }); }
 
@@ -1785,7 +1872,7 @@ body.skaerm #nySeddelBtn,body.skaerm #sedlerBar,body.fryserfane #nySeddelBtn,bod
     }
   }
   // ---------- opdatering klar ----------
-  const APPVER="1.9.0";
+  const APPVER="1.10.0";
   $("verTekst").textContent="v"+APPVER;
   let nyVer="";
   async function tjekOpdatering(){
